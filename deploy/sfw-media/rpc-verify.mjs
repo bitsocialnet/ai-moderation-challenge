@@ -4,10 +4,12 @@ import { execFileSync } from "node:child_process";
 import { existsSync, readFileSync, realpathSync } from "node:fs";
 import { createRequire } from "node:module";
 import { basename, dirname, join, resolve } from "node:path";
+import { fileURLToPath } from "node:url";
 
 const previous = process.argv[2];
 if (!previous) throw new Error("usage: node rpc-verify.mjs <previous-install-dir>");
-const manifest = new URL(`./rollouts/${basename(resolve(previous))}/manifest.json`, import.meta.url);
+// A filesystem path, so characters such as # in an install name stay part of it.
+const manifest = join(dirname(fileURLToPath(import.meta.url)), "rollouts", basename(resolve(previous)), "manifest.json");
 
 // pkc-js comes from the installed bitsocial CLI, so this talks to the daemon with its own client version.
 let cli = dirname(realpathSync(execFileSync("which", ["bitsocial"], { encoding: "utf8" }).trim()));

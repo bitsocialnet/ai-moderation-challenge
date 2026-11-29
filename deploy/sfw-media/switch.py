@@ -78,7 +78,10 @@ def inventory(previous, state):
         elif sfw(community):
             print('SFW board not on the previous router, left alone:', address)
         data[address] = record
-    manifest.write_text(json.dumps(data))
+    # Publish the manifest only once it is fully written, so a failed write leaves no partial rollout behind.
+    partial = state / 'manifest.json.partial'
+    partial.write_text(json.dumps(data))
+    os.replace(partial, manifest)
     print('inventoried', len(data), 'boards,', sum(r['target'] for r in data.values()), 'to switch')
 
 
