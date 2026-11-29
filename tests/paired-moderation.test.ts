@@ -37,9 +37,11 @@ const publication = {
     link: "https://media.example/opaque.png",
     signature: { signature: "same-signed-publication" }
 };
+// Every PKC request carries its own id; branches of one request share an evaluation, a new request re-inspects.
+let requestCount = 0;
 const verify = () =>
     getChallengeVerification({
-        challengeRequestMessage: { comment: publication },
+        challengeRequestMessage: { challengeRequestId: new Uint8Array([++requestCount]), comment: publication },
         community,
         getChallengeAnswers: () => {
             throw Error("Unexpected interactive challenge");
