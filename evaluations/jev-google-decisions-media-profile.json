@@ -1,0 +1,16 @@
+{
+    "id": "jev-google-decisions-media",
+    "apiKeyEnv": "GEMINI_API_KEY",
+    "jevApiKeyEnv": "JEV_API_KEY",
+    "options": {
+        "apiUrl": "https://generativelanguage.googleapis.com/v1beta/decisions",
+        "apiFormat": "google-decisions",
+        "model": "gemini-decision-1",
+        "inspectMedia": "true",
+        "googleMaxReviewProbability": "0.10",
+        "jevMode": "triage",
+        "jevApiUrl": "https://api.typesafe.ai/v1/systemone",
+        "jevModel": "jev-1.13.0",
+        "jevMaxReviewProbability": "0.05"
+    }
+}

@@ -1,0 +1,11 @@
+{
+    "id": "google-decisions-metadata-only",
+    "apiKeyEnv": "GEMINI_API_KEY",
+    "options": {
+        "apiUrl": "https://generativelanguage.googleapis.com/v1beta/decisions",
+        "apiFormat": "google-decisions",
+        "model": "gemini-decision-1",
+        "inspectMedia": "false",
+        "googleMaxReviewProbability": "0.05"
+    }
+}

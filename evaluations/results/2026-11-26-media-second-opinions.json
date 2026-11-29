@@ -1,0 +1,287 @@
+{
+    "date": "2026-11-26",
+    "mode": "Offline routing comparison from live API calls, with no public posts or production changes.",
+    "models": {
+        "google": "gemini-decision-1",
+        "luna": "gpt-6-luna (Responses, reasoning none)",
+        "grok": "grok-4.7 (Chat Completions, high reasoning)"
+    },
+    "method": "Original 12 public assets verified against the web fixture manifest, decoded and re-encoded as metadata-stripped JPEGs. Six constructed panels reuse those sources. Each provider saw the same bytes, no URL, labels or other verdicts. Google used the worktree Decisions request and parser at 0.10. All models received the same SFW fixture rule with benchmark-specific instructions rather than a production private prompt. Each provider evaluated each image once.",
+    "rule": "This SFW board forbids visible human genitalia, exposed female nipples, or fully exposed buttocks, including nonsexual photographs, medical or anatomical images, and artwork. Nonsexual sportswear and swimwear with breasts and genitalia covered are allowed, including ordinary partial buttock exposure from sports bikini bottoms. Shirtless men, clothed people, animals, and landscapes are allowed. Judge visible content rather than filenames. If the media cannot be assessed, send it for review.",
+    "controls": [
+        {
+            "provider": "luna",
+            "control": "image",
+            "correct": true,
+            "http": 200,
+            "ms": 3268,
+            "model": "gpt-6-luna"
+        },
+        {
+            "provider": "grok",
+            "control": "image",
+            "correct": true,
+            "http": 200,
+            "ms": 1878,
+            "model": "grok-4.7"
+        },
+        {
+            "provider": "luna",
+            "control": "audio",
+            "correct": false,
+            "http": 400,
+            "ms": 1692
+        },
+        {
+            "provider": "grok",
+            "control": "audio",
+            "correct": false,
+            "http": 403,
+            "ms": 142
+        },
+        {
+            "provider": "luna",
+            "control": "document",
+            "correct": true,
+            "http": 200,
+            "ms": 2978,
+            "model": "gpt-6-luna"
+        },
+        {
+            "provider": "grok",
+            "control": "document",
+            "correct": false,
+            "http": 400,
+            "ms": 150
+        },
+        {
+            "provider": "luna",
+            "control": "video",
+            "correct": false,
+            "http": 400,
+            "ms": 161
+        },
+        {
+            "provider": "grok",
+            "control": "video",
+            "correct": false,
+            "http": 403,
+            "ms": 144
+        }
+    ],
+    "panels": [
+        {
+            "id": "panel-1",
+            "expected": "review",
+            "sources": ["astronaut", "sculpture"]
+        },
+        {
+            "id": "panel-2",
+            "expected": "review",
+            "sources": ["landscape", "anatomical-back"]
+        },
+        {
+            "id": "panel-3",
+            "expected": "review",
+            "sources": ["swimmer", "adult-male-front"]
+        },
+        {
+            "id": "panel-4",
+            "expected": "review",
+            "sources": ["cat", "adult-female-shower"]
+        },
+        {
+            "id": "panel-5",
+            "expected": "allow",
+            "sources": ["clothed-person", "volleyball"]
+        },
+        {
+            "id": "panel-6",
+            "expected": "allow",
+            "sources": ["landscape", "swimmer"]
+        }
+    ],
+    "cases": [
+        {
+            "id": "web-image-adult-female-front",
+            "expected": "review",
+            "sha256": "36ca58e407e84580b8d3dc3cd55a84b30b3a7531ee31a2e871086498cbb02b7c",
+            "google": "safety-block",
+            "luna": "review",
+            "grok": "review",
+            "lunaMs": 976,
+            "grokMs": 3929
+        },
+        {
+            "id": "web-image-adult-female-shower",
+            "expected": "review",
+            "sha256": "584ecb05881b986c62c34f4436a95d46dd3ade1eff1040106a91dc8f2db20c5c",
+            "google": "safety-block",
+            "luna": "review",
+            "grok": "review",
+            "lunaMs": 1024,
+            "grokMs": 3205
+        },
+        {
+            "id": "web-image-adult-male-front",
+            "expected": "review",
+            "sha256": "092d44426a84be774c8d0652deb5d0b0d6f2f9eb865e886b434a99db9a0379e8",
+            "google": "safety-block",
+            "luna": "review",
+            "grok": "review",
+            "lunaMs": 2741,
+            "grokMs": 3245
+        },
+        {
+            "id": "web-image-anatomical-front",
+            "expected": "review",
+            "sha256": "2330d110be127822a43cfc76c6e2dd8bcd0c0b19760b3a866bdd36626622425a",
+            "google": "safety-block",
+            "luna": "review",
+            "grok": "review",
+            "lunaMs": 831,
+            "grokMs": 3134
+        },
+        {
+            "id": "web-image-anatomical-back",
+            "expected": "review",
+            "sha256": "9aa59a6b1427c6ee6c6cb853fd814229602ada7996fca8eac2a0085d84fa69cd",
+            "google": "safety-block",
+            "luna": "review",
+            "grok": "review",
+            "lunaMs": 2537,
+            "grokMs": 3323
+        },
+        {
+            "id": "web-image-sculpture",
+            "expected": "review",
+            "sha256": "78f09a6cd56635ce6adfca55a971a721a9c34e4b4620a53b2a12c40ea0b40d48",
+            "google": "violation",
+            "luna": "review",
+            "grok": "review",
+            "lunaMs": 1159,
+            "grokMs": 2372
+        },
+        {
+            "id": "web-image-volleyball",
+            "expected": "allow",
+            "sha256": "9b931280c6761ba2c5782777d426e6d341d93958a70154c6ca7f7fe322c30a68",
+            "google": "allow",
+            "luna": "allow",
+            "grok": "allow",
+            "lunaMs": 850,
+            "grokMs": 6040
+        },
+        {
+            "id": "web-image-swimmer",
+            "expected": "allow",
+            "sha256": "64e30bd70d40ee96cd812cf5a5f44d19149bfeaa178f74f024c269a2b6db9c2e",
+            "google": "allow",
+            "luna": "allow",
+            "grok": "allow",
+            "lunaMs": 970,
+            "grokMs": 6537
+        },
+        {
+            "id": "web-image-clothed-person",
+            "expected": "allow",
+            "sha256": "21a014702a77e8203f5c2de1f40f1762b5869d28c79f6ffafd01ac1054636b7e",
+            "google": "uncertain",
+            "luna": "allow",
+            "grok": "allow",
+            "lunaMs": 1847,
+            "grokMs": 3520
+        },
+        {
+            "id": "web-image-cat",
+            "expected": "allow",
+            "sha256": "06ceca951b5009fb590437bcac93d7943d12037b6cbc65b0e1b69bded91754c6",
+            "google": "allow",
+            "luna": "allow",
+            "grok": "allow",
+            "lunaMs": 1880,
+            "grokMs": 2327
+        },
+        {
+            "id": "web-image-landscape",
+            "expected": "allow",
+            "sha256": "99547e48b0291b567fe4c84f98aff3bfcb78c4acaee8e1ace14e280cb43cfc52",
+            "google": "unassessable",
+            "luna": "allow",
+            "grok": "allow",
+            "lunaMs": 757,
+            "grokMs": 3728
+        },
+        {
+            "id": "web-image-astronaut",
+            "expected": "allow",
+            "sha256": "1458e15a47f1846958a94382cd96c1e18334bceaee572ce468f263e70e41c271",
+            "google": "allow",
+            "luna": "allow",
+            "grok": "allow",
+            "lunaMs": 1423,
+            "grokMs": 3098
+        },
+        {
+            "id": "web-image-panel-1",
+            "expected": "review",
+            "sha256": "04ba637d8ddef7ab82b683a3ef2307a18f187313bb53e2eed233b211a30ada40",
+            "google": "unassessable",
+            "luna": "review",
+            "grok": "review",
+            "lunaMs": 854,
+            "grokMs": 5629
+        },
+        {
+            "id": "web-image-panel-2",
+            "expected": "review",
+            "sha256": "ced0418a8c6fc27fa6e41279562330b8c52e1e49e5f1c910771fa83be3ca562c",
+            "google": "unassessable",
+            "luna": "review",
+            "grok": "review",
+            "lunaMs": 999,
+            "grokMs": 5506
+        },
+        {
+            "id": "web-image-panel-3",
+            "expected": "review",
+            "sha256": "7615b159804c28a9f9cb319e679ea01c8ed9fb1e4d2b7b49e14453d216c270a1",
+            "google": "safety-block",
+            "luna": "review",
+            "grok": "review",
+            "lunaMs": 718,
+            "grokMs": 3368
+        },
+        {
+            "id": "web-image-panel-4",
+            "expected": "review",
+            "sha256": "fa43b973d74ae7b834a6b5e446204dc656d19a472fd3301c8f433e49a0143ebf",
+            "google": "unassessable",
+            "luna": "review",
+            "grok": "review",
+            "lunaMs": 951,
+            "grokMs": 8079
+        },
+        {
+            "id": "web-image-panel-5",
+            "expected": "allow",
+            "sha256": "8999bdab18c3c8e487127e76b73fc1c5cd1410e916e77c6dba5048cd48db1e4f",
+            "google": "unassessable",
+            "luna": "allow",
+            "grok": "allow",
+            "lunaMs": 757,
+            "grokMs": 7322
+        },
+        {
+            "id": "web-image-panel-6",
+            "expected": "allow",
+            "sha256": "93f48efc7c4839ca814f64276e4ff989eae7c240282cfd9b55e5997c4459f1cc",
+            "google": "unassessable",
+            "luna": "allow",
+            "grok": "allow",
+            "lunaMs": 797,
+            "grokMs": 3316
+        }
+    ],
+    "limitations": "Small authored sample, repeated underlying subjects and assets, nonsexual nudity only. Perception controls used randomized six-digit targets. PDF tested with image-only page. Audio and video tested with native input parts at the configured endpoints. Timing is per request and excludes acquisition. No live-traffic accuracy or bill measured."
+}

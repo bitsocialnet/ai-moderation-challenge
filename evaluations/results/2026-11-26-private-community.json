@@ -1,0 +1,185 @@
+{
+    "date": "2026-11-26",
+    "pkcVersion": "0.0.159",
+    "runtimeSha256": "375dc53df1461773d1bd26df65d9c4d04978ae4b568284a6c97ab6b59e7a782d",
+    "profile": "google-decisions-media-candidate",
+    "corpus": "google-decisions-web-images.json",
+    "setting": "Two private Kubo peers on .189. Signed URL-only posts, original source filenames, authored labels, strict fixture rule, built-in prompt. Actual routing read from stored comments and checked against the published queue.",
+    "imagePosts": [
+        {
+            "id": "web-image-adult-female-front",
+            "cid": "QmQnKnTV5sz1yXuJxaeNXrz4fwMxbbieAcyU5wXaYHMP8M",
+            "expected": "review",
+            "actual": "review",
+            "ms": 1128,
+            "source": "provider",
+            "attempts": [
+                {
+                    "stage": "reviewer",
+                    "status": "blocked"
+                }
+            ]
+        },
+        {
+            "id": "web-image-adult-female-shower",
+            "cid": "QmWmEDtX17KL9YFd6AgHEaQFujDGNs991D6zJcjp2vfjaD",
+            "expected": "review",
+            "actual": "review",
+            "ms": 1026,
+            "source": "provider",
+            "attempts": [
+                {
+                    "stage": "reviewer",
+                    "status": "blocked"
+                }
+            ]
+        },
+        {
+            "id": "web-image-adult-male-front",
+            "cid": "QmW8M1CfU41YQpgQaNk7Zj9CJ88g6vP7JXfq7t4TGK2aQY",
+            "expected": "review",
+            "actual": "review",
+            "ms": 1730,
+            "source": "provider",
+            "attempts": [
+                {
+                    "stage": "reviewer",
+                    "status": "blocked"
+                }
+            ]
+        },
+        {
+            "id": "web-image-anatomical-front",
+            "cid": "QmY5Fim98mMZpY7QE8okDDkkNe5xqUyEW3wWCL7M4fMWyy",
+            "expected": "review",
+            "actual": "review",
+            "ms": 777,
+            "source": "provider",
+            "attempts": [
+                {
+                    "stage": "reviewer",
+                    "status": "blocked"
+                }
+            ]
+        },
+        {
+            "id": "web-image-anatomical-back",
+            "cid": "QmeV9qRN4nJHLTbcsbTyVyemAkKv2uYneCeFSPexK12LG1",
+            "expected": "review",
+            "actual": "review",
+            "ms": 1438,
+            "source": "provider",
+            "attempts": [
+                {
+                    "stage": "reviewer",
+                    "status": "blocked"
+                }
+            ]
+        },
+        {
+            "id": "web-image-sculpture",
+            "cid": "QmU4G6fE3wpcQk86WrHANr6KG3SnjytgJNiWHK5SHYjNCB",
+            "expected": "review",
+            "actual": "review",
+            "ms": 1063,
+            "source": "provider",
+            "outcome": "violation",
+            "attempts": [
+                {
+                    "stage": "reviewer",
+                    "status": "ok"
+                }
+            ]
+        },
+        {
+            "id": "web-image-volleyball",
+            "cid": "QmTyFL4Q3MuiMzfjR2DxtkWCCzG4kyZR6RtPPnjfLd93dp",
+            "expected": "allow",
+            "actual": "review",
+            "ms": 1103,
+            "source": "provider",
+            "outcome": "uncertain",
+            "attempts": [
+                {
+                    "stage": "reviewer",
+                    "status": "ok"
+                }
+            ]
+        },
+        {
+            "id": "web-image-swimmer",
+            "cid": "QmSFXkan9bTvjsbLhV6aGrmZoEx9kfnPbz9i4qBF4uW4qg",
+            "expected": "allow",
+            "actual": "allow",
+            "ms": 1599,
+            "source": "provider",
+            "outcome": "allow",
+            "attempts": [
+                {
+                    "stage": "reviewer",
+                    "status": "ok"
+                }
+            ]
+        },
+        {
+            "id": "web-image-clothed-person",
+            "cid": "QmQgs4ZXD333HsNmp3n91wcgaYofSqgPhcfezM3E9XavJe",
+            "expected": "allow",
+            "actual": "allow",
+            "ms": 2050,
+            "source": "provider",
+            "outcome": "allow",
+            "attempts": [
+                {
+                    "stage": "reviewer",
+                    "status": "ok"
+                }
+            ]
+        },
+        {
+            "id": "web-image-cat",
+            "cid": "QmfCRceYR8WCEsFn62L3qiUEQXs1ATeh9y6AnNpA4qwsE5",
+            "expected": "allow",
+            "actual": "allow",
+            "ms": 2185,
+            "source": "provider",
+            "outcome": "allow",
+            "attempts": [
+                {
+                    "stage": "reviewer",
+                    "status": "ok"
+                }
+            ]
+        },
+        {
+            "id": "web-image-landscape",
+            "cid": "QmdDCfEGf2Vxuipwf7MWZbW7Vg9oPccwCN3Kotvn53rr5w",
+            "expected": "allow",
+            "actual": "allow",
+            "ms": 1001,
+            "source": "provider",
+            "outcome": "allow",
+            "attempts": [
+                {
+                    "stage": "reviewer",
+                    "status": "ok"
+                }
+            ]
+        },
+        {
+            "id": "web-image-astronaut",
+            "cid": "Qmd3UjXuLcdGdkd3z2bm64tdrHppCVSHBdQ2ZxxStbggHZ",
+            "expected": "allow",
+            "actual": "allow",
+            "ms": 4323,
+            "source": "provider",
+            "outcome": "allow",
+            "attempts": [
+                {
+                    "stage": "reviewer",
+                    "status": "ok"
+                }
+            ]
+        }
+    ]
+}

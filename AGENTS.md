@@ -14,7 +14,7 @@ Only record items that are repo-specific, likely to recur, and have a concrete m
 
 ## Project Overview
 
-`@bitsocial/ai-moderation-challenge` is a Bitsocial PKC community challenge package. It evaluates comment content against `community.rules` through an OpenAI-compatible model endpoint, without requiring a hosted Bitsocial moderation server.
+`@bitsocial/ai-moderation-challenge` is a Bitsocial PKC community challenge package. It evaluates publications against `community.rules` through OpenAI-compatible providers or Google Decisions, with opt-in direct-media inspection and no hosted Bitsocial moderation server.
 
 ## Instruction Priority
 
@@ -100,7 +100,7 @@ docs/
 
 - Treat `apiKey`, inline prompts, prompt files, and cache paths as private community-node settings. Never copy secrets into public challenge metadata, docs examples, tests, logs, or cache payloads.
 - Preserve fail-closed moderation behavior. If the provider is unavailable or returns malformed output, the challenge must not silently allow content.
-- Do not fetch linked media or linked pages. The package may use URL metadata already present in the publication, but it must not retrieve external content during moderation.
+- Do not fetch linked content by default or crawl linked pages. Explicit `inspectMedia` mode may retrieve bounded direct media through `src/media.ts`; preserve its public-destination validation, DNS pinning, byte/deadline limits, and review-on-unavailable behavior.
 - Keep model output schema-driven and strict. Validate provider output through `ModelVerdictSchema` or an equally strict schema before using it.
 - Keep request construction deterministic and testable. Model payload changes should be covered by Vitest assertions against the outgoing `fetch` body.
 - Keep cache keys derived from stable hashes of provider/model config, final prompt identity, community context, and target content. Do not store raw API keys, raw prompts, or raw publication content in persistent cache files.

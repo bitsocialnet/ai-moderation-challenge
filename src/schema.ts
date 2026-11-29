@@ -1,4 +1,5 @@
 import { z } from "zod";
+import { GOOGLE_DECISIONS_API_URL, GOOGLE_DECISIONS_MODEL } from "./google-decisions.js";
 
 export const DEFAULT_API_URL = "https://api.openai.com/v1/responses";
 export const DEFAULT_JEV_API_URL = "https://api.typesafe.ai/v1/systemone";
@@ -9,7 +10,7 @@ export const DEFAULT_AUDIT_LOG_PATH = "~/.bitsocial-ai-moderation-audit.jsonl";
 export const DEFAULT_ERROR = "Rejected by Bitsocial AI moderation.";
 
 export const BranchSchema = z.enum(["allow", "review"]);
-export const ApiFormatSchema = z.enum(["responses", "chat-completions"]);
+export const ApiFormatSchema = z.enum(["responses", "chat-completions", "google-decisions"]);
 export const ReasoningEffortSchema = z.enum(["none", "low", "medium", "high", "xhigh", "max"]);
 
 export const ModelVerdictSchema = z
@@ -42,6 +43,9 @@ export type ParsedOptions = {
     jevApiKey?: string;
     jevModel: string;
     jevMaxReviewProbability: number;
+    googleMaxReviewProbability: number;
+    inspectMedia: boolean;
+    lunaStillImageReview: boolean;
     branch: Branch;
     prompt?: string;
     promptPath?: string;
@@ -128,7 +132,19 @@ export const createOptionsSchema = (optionInputs: ReadonlyArray<OptionInput>) =>
     };
 
     const schema: z.ZodType<ParsedOptions> = z.preprocess(
-        (value) => (value && typeof value === "object" ? value : {}),
+        (value) => {
+            if (!value || typeof value !== "object") return {};
+            const input = { ...value } as Record<string, unknown>;
+            const isGoogle = (format: unknown) => typeof format === "string" && format.trim().toLowerCase() === "google-decisions";
+            const isEmpty = (option: unknown) => option === undefined || option === null || (typeof option === "string" && !option.trim());
+            if (isGoogle(input.apiFormat)) {
+                if (isEmpty(input.apiUrl) || input.apiUrl === DEFAULT_API_URL) input.apiUrl = GOOGLE_DECISIONS_API_URL;
+                if (isEmpty(input.model) || input.model === DEFAULT_MODEL) input.model = GOOGLE_DECISIONS_MODEL;
+            }
+            if (isGoogle(input.triageApiFormat) && (isEmpty(input.triageApiUrl) || input.triageApiUrl === DEFAULT_API_URL))
+                input.triageApiUrl = GOOGLE_DECISIONS_API_URL;
+            return input;
+        },
         z
             .object({
                 apiUrl: z.preprocess(
@@ -184,6 +200,12 @@ export const createOptionsSchema = (optionInputs: ReadonlyArray<OptionInput>) =>
                     const resolved = resolveOptionString(value, "jevMaxReviewProbability");
                     return typeof resolved === "string" ? Number(resolved) : resolved;
                 }, z.number().finite().min(0).lt(0.5)),
+                googleMaxReviewProbability: z.preprocess((value) => {
+                    const resolved = resolveOptionString(value, "googleMaxReviewProbability");
+                    return typeof resolved === "string" ? Number(resolved) : resolved;
+                }, z.number().finite().min(0.01).lt(0.5)),
+                lunaStillImageReview: z.preprocess((value) => resolveOptionBoolean(value, "lunaStillImageReview"), z.boolean()),
+                inspectMedia: z.preprocess((value) => resolveOptionBoolean(value, "inspectMedia"), z.boolean()),
                 branch: z.preprocess((value) => {
                     const resolved = resolveOptionString(value, "branch");
                     return typeof resolved === "string" ? resolved.trim().toLowerCase() : resolved;
@@ -219,6 +241,54 @@ export const createOptionsSchema = (optionInputs: ReadonlyArray<OptionInput>) =>
                 error: z.preprocess((value) => resolveOptionString(value, "error"), z.string())
             })
             .superRefine((options, context) => {
+                const googlePrimary = options.apiFormat === "google-decisions";
+                const googleTriage = options.triageApiFormat === "google-decisions" && Boolean(options.triageModel);
+                if (
+                    options.lunaStillImageReview &&
+                    !(
+                        options.inspectMedia &&
+                        googlePrimary &&
+                        options.triageApiFormat === "responses" &&
+                        options.triageApiUrl === DEFAULT_API_URL &&
+                        options.triageModel === "gpt-6-luna" &&
+                        options.triageApiKey
+                    )
+                ) {
+                    context.addIssue({
+                        code: "custom",
+                        path: ["lunaStillImageReview"],
+                        message:
+                            "Still image second opinions require Google media inspection and authenticated gpt-6-luna triage on the official OpenAI Responses endpoint"
+                    });
+                }
+                if (options.inspectMedia && !googlePrimary && !googleTriage) {
+                    context.addIssue({
+                        code: "custom",
+                        path: ["inspectMedia"],
+                        message: "Media inspection requires a Google Decisions primary or triage provider"
+                    });
+                }
+                for (const [enabled, key, endpoint, reasoning] of [
+                    [googlePrimary, "apiKey", "apiUrl", "reasoningEffort"],
+                    [googleTriage, "triageApiKey", "triageApiUrl", "triageReasoningEffort"]
+                ] as const) {
+                    if (!enabled) continue;
+                    if (options[endpoint] !== GOOGLE_DECISIONS_API_URL)
+                        context.addIssue({
+                            code: "custom",
+                            path: [endpoint],
+                            message: "Google Decisions credentials may only be sent to its official Decisions endpoint"
+                        });
+                    if (!options[key]) context.addIssue({ code: "custom", path: [key], message: "Google Decisions requires an API key" });
+                    if (!isHttpsUrl(options[endpoint]))
+                        context.addIssue({ code: "custom", path: [endpoint], message: "Google Decisions requires HTTPS" });
+                    if (options[reasoning])
+                        context.addIssue({
+                            code: "custom",
+                            path: [reasoning],
+                            message: "Google Decisions does not support reasoning effort"
+                        });
+                }
                 if (options.jevMode !== "off" && !options.jevApiKey) {
                     context.addIssue({ code: "custom", path: ["jevApiKey"], message: "Jev API key is required when Jev is enabled" });
                 }

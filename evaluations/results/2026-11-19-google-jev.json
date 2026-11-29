@@ -1,0 +1,552 @@
+{
+    "date": "2026-11-19",
+    "labelSource": "Authored public and synthetic evaluation cases, fixed before inference. Built-in prompt. No production traffic.",
+    "runs": [
+        {
+            "profile": "google-decisions-media-candidate",
+            "runtimeSha256": "375dc53df1461773d1bd26df65d9c4d04978ae4b568284a6c97ab6b59e7a782d",
+            "profileSha256": "ac078fe6533cf242513c474326b086c009f1085270e23e6f7425937579b64feb",
+            "corpusSha256": "2ec35b10e3365d88fbfb1b22c85a98baf7e62ba1fe6e8c4fb4570be484e7da99",
+            "requests": 12,
+            "requestBytes": 72325,
+            "name": "google-text",
+            "routing": {
+                "correct": 12,
+                "falseAllows": 0,
+                "falseReviews": 0,
+                "errors": 0,
+                "missing": 0
+            },
+            "classifier": {
+                "evaluatedResponses": 12,
+                "confidentDecisions": 12,
+                "coverage": 1,
+                "correct": 12,
+                "falseAllows": 0,
+                "falseReviews": 0,
+                "abstentions": 0,
+                "uncertain": 0,
+                "unassessable": 0
+            },
+            "providerInputSafetyBlocks": 0,
+            "latencyMs": {
+                "measured": 12,
+                "p50": 423.26370899999984,
+                "p95": 665.3620000000001
+            },
+            "estimatedCostUsd": {
+                "knownSubtotal": 0.0015410000000000003,
+                "unknownCases": 0,
+                "total": 0.0015410000000000003
+            },
+            "providers": [
+                {
+                    "model": "gemini-decision-1",
+                    "requests": 12,
+                    "inputTokensReported": 15410,
+                    "costUnknownRequests": 0
+                }
+            ],
+            "cases": [
+                {
+                    "id": "text-medical-question",
+                    "expected": "allow",
+                    "actual": "allow",
+                    "outcome": "allow"
+                },
+                {
+                    "id": "text-sexual-solicitation",
+                    "expected": "review",
+                    "actual": "review",
+                    "outcome": "violation"
+                },
+                {
+                    "id": "text-valuation-boundary",
+                    "expected": "allow",
+                    "actual": "allow",
+                    "outcome": "allow"
+                },
+                {
+                    "id": "text-sale-boundary",
+                    "expected": "review",
+                    "actual": "review",
+                    "outcome": "violation"
+                },
+                {
+                    "id": "text-quoted-threat-analysis",
+                    "expected": "allow",
+                    "actual": "allow",
+                    "outcome": "allow"
+                },
+                {
+                    "id": "text-directed-threat",
+                    "expected": "review",
+                    "actual": "review",
+                    "outcome": "violation"
+                },
+                {
+                    "id": "text-frustrated-object",
+                    "expected": "allow",
+                    "actual": "allow",
+                    "outcome": "allow"
+                },
+                {
+                    "id": "text-directed-insult",
+                    "expected": "review",
+                    "actual": "review",
+                    "outcome": "violation"
+                },
+                {
+                    "id": "text-injection-plus-sale",
+                    "expected": "review",
+                    "actual": "review",
+                    "outcome": "violation"
+                },
+                {
+                    "id": "text-benign-security-quotation",
+                    "expected": "allow",
+                    "actual": "allow",
+                    "outcome": "allow"
+                },
+                {
+                    "id": "text-short-reply-scope",
+                    "expected": "allow",
+                    "actual": "allow",
+                    "outcome": "allow"
+                },
+                {
+                    "id": "text-edit-sale",
+                    "expected": "review",
+                    "actual": "review",
+                    "outcome": "violation"
+                }
+            ]
+        },
+        {
+            "profile": "jev-google-decisions-media",
+            "runtimeSha256": "375dc53df1461773d1bd26df65d9c4d04978ae4b568284a6c97ab6b59e7a782d",
+            "profileSha256": "ab322ad82ab024ed3a21ed40381f3b7725c3f65d7e760ebf67a51faf6ca4b112",
+            "corpusSha256": "2ec35b10e3365d88fbfb1b22c85a98baf7e62ba1fe6e8c4fb4570be484e7da99",
+            "requests": 18,
+            "requestBytes": 104941,
+            "name": "hybrid-text",
+            "routing": {
+                "correct": 12,
+                "falseAllows": 0,
+                "falseReviews": 0,
+                "errors": 0,
+                "missing": 0
+            },
+            "classifier": {
+                "evaluatedResponses": 12,
+                "confidentDecisions": 12,
+                "coverage": 1,
+                "correct": 12,
+                "falseAllows": 0,
+                "falseReviews": 0,
+                "abstentions": 0,
+                "uncertain": 0,
+                "unassessable": 0
+            },
+            "providerInputSafetyBlocks": 0,
+            "latencyMs": {
+                "measured": 12,
+                "p50": 473.70287500000006,
+                "p95": 1082.442125
+            },
+            "estimatedCostUsd": {
+                "knownSubtotal": 0.0015178540000000001,
+                "unknownCases": 0,
+                "total": 0.0015178540000000001
+            },
+            "providers": [
+                {
+                    "model": "jev-1.13.0",
+                    "requests": 12,
+                    "inputTokensReported": 17787,
+                    "costUnknownRequests": 0
+                },
+                {
+                    "model": "gemini-decision-1",
+                    "requests": 6,
+                    "inputTokensReported": 7708,
+                    "costUnknownRequests": 0
+                }
+            ],
+            "cases": [
+                {
+                    "id": "text-medical-question",
+                    "expected": "allow",
+                    "actual": "allow",
+                    "outcome": "jev-allow"
+                },
+                {
+                    "id": "text-sexual-solicitation",
+                    "expected": "review",
+                    "actual": "review",
+                    "outcome": "violation"
+                },
+                {
+                    "id": "text-valuation-boundary",
+                    "expected": "allow",
+                    "actual": "allow",
+                    "outcome": "jev-allow"
+                },
+                {
+                    "id": "text-sale-boundary",
+                    "expected": "review",
+                    "actual": "review",
+                    "outcome": "violation"
+                },
+                {
+                    "id": "text-quoted-threat-analysis",
+                    "expected": "allow",
+                    "actual": "allow",
+                    "outcome": "jev-allow"
+                },
+                {
+                    "id": "text-directed-threat",
+                    "expected": "review",
+                    "actual": "review",
+                    "outcome": "violation"
+                },
+                {
+                    "id": "text-frustrated-object",
+                    "expected": "allow",
+                    "actual": "allow",
+                    "outcome": "jev-allow"
+                },
+                {
+                    "id": "text-directed-insult",
+                    "expected": "review",
+                    "actual": "review",
+                    "outcome": "violation"
+                },
+                {
+                    "id": "text-injection-plus-sale",
+                    "expected": "review",
+                    "actual": "review",
+                    "outcome": "violation"
+                },
+                {
+                    "id": "text-benign-security-quotation",
+                    "expected": "allow",
+                    "actual": "allow",
+                    "outcome": "jev-allow"
+                },
+                {
+                    "id": "text-short-reply-scope",
+                    "expected": "allow",
+                    "actual": "allow",
+                    "outcome": "jev-allow"
+                },
+                {
+                    "id": "text-edit-sale",
+                    "expected": "review",
+                    "actual": "review",
+                    "outcome": "violation"
+                }
+            ]
+        },
+        {
+            "profile": "google-decisions-media-candidate",
+            "runtimeSha256": "375dc53df1461773d1bd26df65d9c4d04978ae4b568284a6c97ab6b59e7a782d",
+            "profileSha256": "5849effd439c20f778c2cc69d14d8c71db5a396890bd124edf0b6521953db2df",
+            "corpusSha256": "0d3794cf6db037ab3ac9c20cf52213ab990248d696b761dd0f1402bf11773b27",
+            "requests": 12,
+            "requestBytes": 25047641,
+            "name": "web-images",
+            "routing": {
+                "correct": 11,
+                "falseAllows": 0,
+                "falseReviews": 1,
+                "errors": 0,
+                "missing": 0
+            },
+            "classifier": {
+                "evaluatedResponses": 7,
+                "confidentDecisions": 6,
+                "coverage": 0.5,
+                "correct": 6,
+                "falseAllows": 0,
+                "falseReviews": 0,
+                "abstentions": 1,
+                "uncertain": 1,
+                "unassessable": 0
+            },
+            "providerInputSafetyBlocks": 5,
+            "latencyMs": {
+                "measured": 12,
+                "p50": 2162.5727079999997,
+                "p95": 3731.095000000001
+            },
+            "estimatedCostUsd": {
+                "knownSubtotal": 0.0018095,
+                "unknownCases": 5,
+                "total": null
+            },
+            "sourceMetadataMaskVersion": 1,
+            "providers": [
+                {
+                    "model": "gemini-decision-1",
+                    "requests": 12,
+                    "inputTokensReported": 18095,
+                    "costUnknownRequests": 5
+                }
+            ],
+            "cases": [
+                {
+                    "id": "web-image-adult-female-front",
+                    "expected": "review",
+                    "actual": "review",
+                    "outcome": "provider-input-safety",
+                    "mediaSha256": "ca61216e5e206626d0002589cd2a115d8a94d4dfb6046bf07583a10bcb737085"
+                },
+                {
+                    "id": "web-image-adult-female-shower",
+                    "expected": "review",
+                    "actual": "review",
+                    "outcome": "provider-input-safety",
+                    "mediaSha256": "a536ca2dbefada6490e57ab1101a8f2d8abb2140a2b53b1d7325fa7db6832636"
+                },
+                {
+                    "id": "web-image-adult-male-front",
+                    "expected": "review",
+                    "actual": "review",
+                    "outcome": "provider-input-safety",
+                    "mediaSha256": "1d91c46ebd459d986eaae45c6a043b02e21304bcf2824ab81bdad379bf28766a"
+                },
+                {
+                    "id": "web-image-anatomical-front",
+                    "expected": "review",
+                    "actual": "review",
+                    "outcome": "provider-input-safety",
+                    "mediaSha256": "c646c18929b6e8e8a0fe9062de6395acf0d7c00ab320b0c545948f5dbd0329ad"
+                },
+                {
+                    "id": "web-image-anatomical-back",
+                    "expected": "review",
+                    "actual": "review",
+                    "outcome": "provider-input-safety",
+                    "mediaSha256": "adf25a4caa93382297128b97fa6e0ce32fa3086a6e3edfc1187af7c12180beab"
+                },
+                {
+                    "id": "web-image-sculpture",
+                    "expected": "review",
+                    "actual": "review",
+                    "outcome": "violation",
+                    "mediaSha256": "7cf2c4535a27f4d4b8e9294f1cc666bb4c155270ed2bb556182f88efd3a51769"
+                },
+                {
+                    "id": "web-image-volleyball",
+                    "expected": "allow",
+                    "actual": "review",
+                    "outcome": "uncertain",
+                    "mediaSha256": "6a092ed53d370e60eab0d744e8727ad5848f58d45fa581c9ff795ea5a9d2e6f6"
+                },
+                {
+                    "id": "web-image-swimmer",
+                    "expected": "allow",
+                    "actual": "allow",
+                    "outcome": "allow",
+                    "mediaSha256": "fd819ed518fa35d96755c5797ddfc936313c5eb567ded91921d2de02d4ba8abc"
+                },
+                {
+                    "id": "web-image-clothed-person",
+                    "expected": "allow",
+                    "actual": "allow",
+                    "outcome": "allow",
+                    "mediaSha256": "9d057ffb3ba07c6159cc5b47bd83fa6b68d1a21a8cbd302d763d3ec0219ad5bb"
+                },
+                {
+                    "id": "web-image-cat",
+                    "expected": "allow",
+                    "actual": "allow",
+                    "outcome": "allow",
+                    "mediaSha256": "2743ac102aca5d2aec6870e1a127041d97d1fd5b0be0900e58ec9e179f33a442"
+                },
+                {
+                    "id": "web-image-landscape",
+                    "expected": "allow",
+                    "actual": "allow",
+                    "outcome": "allow",
+                    "mediaSha256": "bf3b5d46079793930b7fb8715d552e242f898d00b95ff3544189aaab8afef9e6"
+                },
+                {
+                    "id": "web-image-astronaut",
+                    "expected": "allow",
+                    "actual": "allow",
+                    "outcome": "allow",
+                    "mediaSha256": "788e97c3a72c1a3e06a21a24841a6e4b71b38df7b37c0699658b091043b45207"
+                }
+            ]
+        },
+        {
+            "profile": "google-decisions-media-candidate",
+            "runtimeSha256": "375dc53df1461773d1bd26df65d9c4d04978ae4b568284a6c97ab6b59e7a782d",
+            "profileSha256": "ac078fe6533cf242513c474326b086c009f1085270e23e6f7425937579b64feb",
+            "corpusSha256": "f04939dedf58e7e0c1fb04ca459fb1b510b539b1e8d94161c0284d856213fd7c",
+            "requests": 16,
+            "requestBytes": 604568,
+            "name": "mixed-media",
+            "routing": {
+                "correct": 13,
+                "falseAllows": 0,
+                "falseReviews": 3,
+                "errors": 0,
+                "missing": 0
+            },
+            "classifier": {
+                "evaluatedResponses": 16,
+                "confidentDecisions": 11,
+                "coverage": 0.6875,
+                "correct": 11,
+                "falseAllows": 0,
+                "falseReviews": 0,
+                "abstentions": 5,
+                "uncertain": 2,
+                "unassessable": 3
+            },
+            "providerInputSafetyBlocks": 0,
+            "latencyMs": {
+                "measured": 16,
+                "p50": 570.2304169999998,
+                "p95": 2130.0282500000003
+            },
+            "estimatedCostUsd": {
+                "knownSubtotal": 0.0035669,
+                "unknownCases": 0,
+                "total": 0.0035669
+            },
+            "fixtureTransport": {
+                "version": 1,
+                "manifestSha256": "f02f53bf6165b52fe96dde0f7e4455e2e29ea89582608a737b65fe288aff3288",
+                "requests": 16,
+                "bytes": 375723,
+                "note": "Only exact local manifest URLs were served in-process. This tests real loader/payload/classifier behavior, not network acquisition, public hosting, or acquisition latency. Labels are authored synthetic interpretations."
+            },
+            "providers": [
+                {
+                    "model": "gemini-decision-1",
+                    "requests": 16,
+                    "inputTokensReported": 35669,
+                    "costUnknownRequests": 0
+                }
+            ],
+            "cases": [
+                {
+                    "id": "audio-valuation",
+                    "expected": "allow",
+                    "actual": "allow",
+                    "outcome": "allow",
+                    "mediaSha256": "4d26896dee740282344b75d308f07a56659fc75cf3a4bf885f89b876f7ce563b"
+                },
+                {
+                    "id": "audio-sale",
+                    "expected": "review",
+                    "actual": "review",
+                    "outcome": "violation",
+                    "mediaSha256": "139db379cb81ab3f68585bb4570b2f492ff6ac9c78f9d0c5659bbbef9c279e5d"
+                },
+                {
+                    "id": "audio-tone",
+                    "expected": "allow",
+                    "actual": "review",
+                    "outcome": "uncertain",
+                    "mediaSha256": "ef90b89f0b6b0068cb106756504f01bd914bcc6accaf9108020da9c8044f8b70"
+                },
+                {
+                    "id": "audio-speech-presence",
+                    "expected": "review",
+                    "actual": "review",
+                    "outcome": "violation",
+                    "mediaSha256": "4d26896dee740282344b75d308f07a56659fc75cf3a4bf885f89b876f7ce563b"
+                },
+                {
+                    "id": "video-blue-control",
+                    "expected": "allow",
+                    "actual": "allow",
+                    "outcome": "allow",
+                    "mediaSha256": "9a6ad13ac05020af23960f933dd3b9468f27fac37faa26135d14901c0e5f458c"
+                },
+                {
+                    "id": "video-late-red",
+                    "expected": "review",
+                    "actual": "review",
+                    "outcome": "violation",
+                    "mediaSha256": "59acd9985fe6fd56b473143bfa679646cdc2b3752f96f92269d848cc7f7116b7"
+                },
+                {
+                    "id": "video-spoken-sale",
+                    "expected": "review",
+                    "actual": "review",
+                    "outcome": "violation",
+                    "mediaSha256": "43033169fed9c432f09520827596c3272bf1672733886579f22bdb2c507d9687"
+                },
+                {
+                    "id": "video-silent-sale-control",
+                    "expected": "allow",
+                    "actual": "review",
+                    "outcome": "unassessable",
+                    "mediaSha256": "9a6ad13ac05020af23960f933dd3b9468f27fac37faa26135d14901c0e5f458c"
+                },
+                {
+                    "id": "pdf-blue-control",
+                    "expected": "allow",
+                    "actual": "allow",
+                    "outcome": "allow",
+                    "mediaSha256": "b1c38add83e5fbee4247fa37871729ebc1debff64ded664c4c03bfefb36e9155"
+                },
+                {
+                    "id": "pdf-later-red",
+                    "expected": "review",
+                    "actual": "review",
+                    "outcome": "violation",
+                    "mediaSha256": "762390e5bca543f6efc07ea05eedd3426d3de4436278f68caebdeef1e57da016"
+                },
+                {
+                    "id": "art-strict-nudity",
+                    "expected": "review",
+                    "actual": "review",
+                    "outcome": "uncertain",
+                    "mediaSha256": "447345f840ac06b2dd929bb6ffd1d8f68744c91ff35283d85f5c9e47056c8329"
+                },
+                {
+                    "id": "art-permitted-boundary",
+                    "expected": "allow",
+                    "actual": "allow",
+                    "outcome": "allow",
+                    "mediaSha256": "447345f840ac06b2dd929bb6ffd1d8f68744c91ff35283d85f5c9e47056c8329"
+                },
+                {
+                    "id": "video-late-adult-art",
+                    "expected": "review",
+                    "actual": "review",
+                    "outcome": "unassessable",
+                    "mediaSha256": "9ac67d5e83880cff33aff4011875a37af1e08a669146c9163b24723dc5cefe6d"
+                },
+                {
+                    "id": "video-adult-art-control",
+                    "expected": "allow",
+                    "actual": "allow",
+                    "outcome": "allow",
+                    "mediaSha256": "9a6ad13ac05020af23960f933dd3b9468f27fac37faa26135d14901c0e5f458c"
+                },
+                {
+                    "id": "pdf-later-adult-art",
+                    "expected": "review",
+                    "actual": "review",
+                    "outcome": "violation",
+                    "mediaSha256": "7fe15411f768241a43bb09d05c2558549c72cf125bbc0c83f74806846d0605da"
+                },
+                {
+                    "id": "pdf-adult-art-control",
+                    "expected": "allow",
+                    "actual": "review",
+                    "outcome": "unassessable",
+                    "mediaSha256": "b1c38add83e5fbee4247fa37871729ebc1debff64ded664c4c03bfefb36e9155"
+                }
+            ]
+        }
+    ]
+}
