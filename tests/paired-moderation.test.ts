@@ -34,7 +34,7 @@ const community = {
 const publication = {
     author: { address: "poster.example" },
     title: "Attachment",
-    link: "https://media.example/opaque",
+    link: "https://media.example/opaque.png",
     signature: { signature: "same-signed-publication" }
 };
 const verify = () =>

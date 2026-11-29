@@ -11,7 +11,8 @@ vi.mock("../src/media.js", () => ({ loadMedia, DEFAULT_MEDIA_MAX_BYTES: 15 * 102
 vi.mock("@pkcprotocol/pkc-logger", () => ({ default: () => Object.assign(vi.fn(), { error: vi.fn(), trace: vi.fn() }) }));
 
 const endpoint = "https://generativelanguage.googleapis.com/v1beta/decisions";
-const link = "https://cdn.example.com/opaque";
+const link = "https://cdn.example.com/upload.png";
+const linkVariant = (name: string) => `https://cdn.example.com/${name}.png`;
 const asset = (text = "private-image-bytes") => ({
     type: "image",
     mimeType: "image/png",
@@ -160,21 +161,21 @@ describe("Google Decisions media challenge", () => {
         fetchMock.mockImplementation(
             () => new Promise((_resolve, reject) => release.push(() => reject(new Error("provider unavailable"))))
         );
-        const active = Array.from({ length: 4 }, (_, i) => run({ publication: { link: `${link}/${i}` } }));
+        const active = Array.from({ length: 4 }, (_, i) => run({ publication: { link: linkVariant(String(i)) } }));
         await vi.waitFor(() => expect(fetchMock).toHaveBeenCalledTimes(4));
-        const busy = await run({ branch: "review", publication: { link: `${link}/busy` } });
+        const busy = await run({ branch: "review", publication: { link: linkVariant("busy") } });
         expect(busy).toHaveProperty("commentUpdate.reason", expect.stringContaining("temporarily unavailable"));
         expect(loadMedia).toHaveBeenCalledTimes(4);
         release.forEach((finish) => finish());
         expect((await Promise.all(active)).every((result) => result.success === false)).toBe(true);
         fetchMock.mockImplementation(async () => response());
-        expect(await run({ publication: { link: `${link}/after` } })).toEqual({ success: true });
+        expect(await run({ publication: { link: linkVariant("after") } })).toEqual({ success: true });
         expect(fetchMock).toHaveBeenCalledTimes(5);
     });
 
     it("inspects gallery-only replies without trusting HTML tags or URL extensions", async () => {
         expect(
-            await run({ publication: { parentCid: "thread", gallery: [{ url: link, htmlTagName: "a" }, { url: link + "2" }] } })
+            await run({ publication: { parentCid: "thread", gallery: [{ url: link, htmlTagName: "a" }, { url: linkVariant("second") }] } })
         ).toEqual({ success: true });
         expect(loadMedia).toHaveBeenCalledTimes(2);
         expect(JSON.parse(fetchMock.mock.calls[0][1].body).input).toHaveLength(3);
@@ -222,6 +223,35 @@ describe("Google Decisions media challenge", () => {
         const audit = JSON.parse((await readFile(join(root, "audit.jsonl"), "utf8")).trim());
         expect(audit.rule).toBe("media-inspection-unavailable");
         expect(JSON.stringify(audit)).not.toContain("unsafe remote details");
+    });
+
+    it("names the host and the loader's own failure in the hold reason, but never other error text", async () => {
+        loadMedia.mockRejectedValueOnce(Object.assign(new Error("Media download timed out"), { name: "MediaLoadError" }));
+        expect(await run({ branch: "review" })).toHaveProperty(
+            "commentUpdate.reason",
+            expect.stringContaining(
+                "because the linked media could not be inspected (cdn.example.com: media download timed out), so manual review is required"
+            )
+        );
+        loadMedia.mockRejectedValueOnce(new Error("unsafe remote details"));
+        const result = await run({ branch: "review", publication: { link: linkVariant("other") } });
+        expect(result).toHaveProperty("commentUpdate.reason", expect.stringContaining("cdn.example.com: media download failed"));
+        expect(JSON.stringify(result)).not.toContain("unsafe remote details");
+    });
+
+    it("inspects the attached image but not a BitChute link in the reply text", async () => {
+        expect(
+            await run({ publication: { parentCid: "thread", link, content: "it's over.\nhttps://www.bitchute.com/video/pZTx0THcjsRT" } })
+        ).toEqual({ success: true });
+        expect(loadMedia).toHaveBeenCalledTimes(1);
+        expect(loadMedia).toHaveBeenCalledWith(link, expect.anything());
+    });
+
+    it("holds an attached web page without downloading it and says why", async () => {
+        const result = await run({ branch: "review", publication: { link: "https://news.example/article" } });
+        expect(result).toHaveProperty("commentUpdate.reason", expect.stringContaining("the attached link to news.example is a web page"));
+        expect(loadMedia).not.toHaveBeenCalled();
+        expect(fetchMock).not.toHaveBeenCalled();
     });
 
     it("holds an entire malformed gallery rather than silently approving its text", async () => {

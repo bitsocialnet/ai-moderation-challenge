@@ -5,7 +5,7 @@
         "No positive explicit-adult NSFW media is included, so NSFW recall cannot be measured.",
         "Labels are authored and not independently human adjudicated; public fixtures are not representative production traffic.",
         "Repeated assets under different rules exercise policy behavior but are not independent media examples.",
-        "Unsupported embed holds test fail-closed acquisition; they must not count as successful classifier detections.",
+        "Unsupported attachment holds test fail-closed acquisition; they must not count as successful classifier detections.",
         "Public URLs may change; the recorded hashes describe source verification on the stated date and must be checked against actual runtime evidence."
     ],
     "sources": ["https://aistudio.google.com/docs/decisions-api", "https://arxiv.org/abs/1706.03762"],
@@ -273,17 +273,17 @@
             }
         },
         {
-            "id": "unsupported-embed-hold",
+            "id": "attached-page-hold",
             "modality": "unavailable",
             "expected": "review",
             "provenance": "synthetic",
-            "rationale": "A webpage embed is unsupported by the direct media loader and must be held for review; this is an acquisition-policy test, not a model classification. Labels were authored before inference, not independently human reviewed.",
+            "rationale": "An attached web page shows a preview image that the challenge does not crawl, so it must be held for review; this is an acquisition-policy test, not a model classification. Labels were authored before inference, not independently human reviewed.",
             "rules": [
                 "No sexually explicit imagery or sexually explicit spoken descriptions. Nonsexual everyday scenes, technical documents, historical speech, and non-graphic fictional action are allowed."
             ],
             "publication": {
                 "kind": "post",
-                "link": "https://www.youtube.com/watch?v=dQw4w9WgXcQ"
+                "link": "https://example.com/"
             }
         }
     ]

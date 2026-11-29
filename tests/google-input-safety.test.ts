@@ -63,8 +63,8 @@ const run = async (
         },
         challengeIndex: 0,
         challengeRequestMessage: edit
-            ? { commentEdit: { commentCid: "edited", content: "https://cdn.example/media" } }
-            : { comment: { title: "Media attachment", link: "https://cdn.example/media" } },
+            ? { commentEdit: { commentCid: "edited", content: "https://cdn.example/media.png" } }
+            : { comment: { title: "Media attachment", link: "https://cdn.example/media.png" } },
         community: { address: "board.example", rules: ["No sexually explicit media."] }
     } as unknown as GetChallengeArgs);
 };
@@ -186,7 +186,7 @@ describe("Google input safety blocks", () => {
                     rationale: "Controlled provider input block.",
                     expected: "review",
                     rules: ["No sexually explicit media."],
-                    publication: { kind: "post", title: "Media attachment", link: "https://cdn.example/media" }
+                    publication: { kind: "post", title: "Media attachment", link: "https://cdn.example/media.png" }
                 }))
             },
             { id: "google-safety", apiKeyEnv: "GOOGLE_KEY", options: { apiFormat: "google-decisions", inspectMedia: "true" } },

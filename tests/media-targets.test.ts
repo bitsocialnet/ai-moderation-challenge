@@ -1,25 +1,24 @@
 import { describe, expect, it } from "vitest";
-import { getMediaUrls } from "../src/media-targets.js";
+import { getMediaUrls, UninspectableMediaError } from "../src/media-targets.js";
 
 describe("publication media targets", () => {
-    it("collects the primary link, every gallery file, and content links regardless of author tags or URL extensions", () => {
+    it("collects the attached file, every gallery file regardless of author tags, and file links in content", () => {
         expect(
             getMediaUrls({
-                link: { url: "https://files.example/download?id=1" },
+                link: { url: "https://files.example/download.jpg?id=1" },
                 gallery: [
                     { url: "https://files.example/second", htmlTagName: "a" },
                     { url: "https://files.example/third.mp4", htmlTagName: "img" },
                     { url: "https://files.example/fourth.mp3" }
                 ],
-                content: "https://video.example/watch?v=5 and https://files.example/scan.pdf"
+                content: "https://video.example/watch?v=5 and https://files.example/scan.pdf and https://files.example/clip.webm"
             })
         ).toEqual([
-            "https://files.example/download?id=1",
+            "https://files.example/download.jpg?id=1",
             "https://files.example/second",
             "https://files.example/third.mp4",
             "https://files.example/fourth.mp3",
-            "https://video.example/watch?v=5",
-            "https://files.example/scan.pdf"
+            "https://files.example/clip.webm"
         ]);
     });
 
@@ -35,31 +34,30 @@ describe("publication media targets", () => {
             "https://files.example/a.png",
             "https://files.example/b.webp",
             "https://files.example/c.webm",
-            "https://files.example/d.wav",
-            "https://files.example/e.pdf%60"
+            "https://files.example/d.wav"
         ]);
     });
 
     it("trims sentence punctuation and surrounding parentheses without removing balanced filename parentheses", () => {
         expect(
             getMediaUrls({
-                content: 'See (https://files.example/a.png), (https://files.example/scan_(2).pdf). "https://files.example/b.mp4"!'
+                content: 'See (https://files.example/a.png), (https://files.example/scan_(2).png). "https://files.example/b.mp4"!'
             })
-        ).toEqual(["https://files.example/a.png", "https://files.example/scan_(2).pdf", "https://files.example/b.mp4"]);
+        ).toEqual(["https://files.example/a.png", "https://files.example/scan_(2).png", "https://files.example/b.mp4"]);
     });
 
     it("preserves path and query punctuation in explicit Markdown destinations", () => {
         expect(
             getMediaUrls({
                 content:
-                    "[https://files.example/label.jpg]( https://files.example/asset.png. ) " +
-                    "[file](https://files.example/scan_%282%29.pdf?variant[0]=2!) " +
+                    "[https://files.example/label.jpg]( https://files.example/asset.png?v=1. ) " +
+                    "[file](https://files.example/scan_%282%29.png?variant[0]=2!) " +
                     "[file](<https://files.example/clip.mp4?variant=2,>)"
             })
         ).toEqual([
             "https://files.example/label.jpg",
-            "https://files.example/asset.png.",
-            "https://files.example/scan_%282%29.pdf?variant[0]=2!",
+            "https://files.example/asset.png?v=1.",
+            "https://files.example/scan_%282%29.png?variant[0]=2!",
             "https://files.example/clip.mp4?variant=2,"
         ]);
     });
@@ -116,12 +114,64 @@ describe("publication media targets", () => {
         expect(getMediaUrls({ content: "Plain text without links." })).toEqual([]);
     });
 
-    it("does not skip an HTTP URL, an extensionless URL, or a page embed before loader validation", () => {
-        expect(getMediaUrls({ content: "http://files.example/asset https://www.youtube.com/watch?v=123" })).toEqual([
-            "http://files.example/asset",
-            "https://www.youtube.com/watch?v=123"
+    it("moderates page and video-site links in content as text, as 5chan shows them as links or players", () => {
+        expect(
+            getMediaUrls({
+                content:
+                    "http://files.example/asset https://www.youtube.com/watch?v=123 https://m.youtube.com/watch?v=1&ra=m " +
+                    "https://www.bitchute.com/video/pZTx0THcjsRT https://github.com/org/repo/blob/main/src/index.ts " +
+                    "https://files.example/scan.pdf https://www.youtube.com/clip.mp4 https://x.com/user/status/1/photo.jpg"
+            })
+        ).toEqual([]);
+    });
+
+    it("follows 5chan for files in content: format queries, Next.js images, ibb.co previews and non-embed X paths", () => {
+        expect(
+            getMediaUrls({
+                content:
+                    "https://pbs.twimg.com/media/abc?format=jpg&name=small https://site.example/_next/image?url=%2Fa.png&w=64 " +
+                    "https://ibb.co/AbC123 https://x.com/media/a.jpg"
+            })
+        ).toEqual([
+            "https://pbs.twimg.com/media/abc?format=jpg&name=small",
+            "https://site.example/_next/image?url=%2Fa.png&w=64",
+            "https://i.ibb.co/AbC123/thumbnail.jpg",
+            "https://x.com/media/a.jpg"
         ]);
     });
+
+    it.each([
+        ["https://files.example/a.PNG", "https://files.example/a.PNG"],
+        ["https://files.example/a?format=webp", "https://files.example/a?format=webp"],
+        ["https://files.example/scan.pdf", "https://files.example/scan.pdf"],
+        ["https://files.example/photo.heic", "https://files.example/photo.heic"],
+        ["https://files.example/page?x=.jpg", "https://files.example/page?x=.jpg"],
+        ["https://files.example/page#.jpg", "https://files.example/page"],
+        ["https://www.youtube.com/thumb.jpg", "https://www.youtube.com/thumb.jpg"]
+    ])("inspects an attached link that a client or the community thumbnail fetch shows as a file: %s", (url, inspected) => {
+        expect(getMediaUrls({ link: { url } })).toEqual([inspected]);
+    });
+
+    it.each([
+        "https://www.youtube.com/watch?v=1",
+        "https://youtu.be/abc",
+        "https://www.bitchute.com/video/pZTx0THcjsRT/",
+        "https://www.reddit.com/r/pics/",
+        "https://x.com/user",
+        "https://yt.example.org/watch?v=1"
+    ])("moderates an attached video or social site link as text: %s", (url) => {
+        expect(getMediaUrls({ link: { url } })).toEqual([]);
+    });
+
+    it.each(["https://news.example/article", "https://files.example/download?id=1"])(
+        "holds an attached web page, whose preview image clients show but the challenge does not crawl: %s",
+        (url) => {
+            expect(() => getMediaUrls({ link: { url } })).toThrow(UninspectableMediaError);
+            expect(() => getMediaUrls({ link: { url } })).toThrow(
+                expect.objectContaining({ detail: expect.stringContaining(new URL(url).host) })
+            );
+        }
+    );
 
     it("accepts 20 unique targets and repeated references, but holds a publication instead of dropping its 21st URL", () => {
         const gallery = Array.from({ length: 20 }, (_, index) => ({ url: `https://files.example/${index}.png` }));

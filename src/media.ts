@@ -17,7 +17,13 @@ export type MediaAsset = {
     byteLength: number;
 };
 
-class MediaLoadError extends Error {}
+// Messages are fixed strings without URLs or remote details, so moderators may see them.
+class MediaLoadError extends Error {
+    constructor(message: string) {
+        super(message);
+        this.name = "MediaLoadError";
+    }
+}
 
 const excludedAddresses = new BlockList();
 for (const [address, prefix] of [

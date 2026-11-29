@@ -19,7 +19,7 @@ import {
 } from "./google-decisions.js";
 import { loadMedia, DEFAULT_MEDIA_MAX_BYTES, type MediaAsset } from "./media.js";
 import { isStillImage } from "./still-image.js";
-import { getMediaUrls } from "./media-targets.js";
+import { getMediaUrls, UninspectableMediaError } from "./media-targets.js";
 import { getProviderUsage, type ProviderUsage } from "./provider-usage.js";
 import { getArticleRecency, type ArticleRecency } from "./recency.js";
 import Logger from "@pkcprotocol/pkc-logger";
@@ -270,7 +270,7 @@ const optionInputs = [
         label: "Inspect linked media",
         default: "false",
         description:
-            "Use Google Decisions to inspect direct media before any text-only approval; unsupported or unavailable links require review",
+            "Use Google Decisions to inspect the media clients show before any text-only approval; attached web pages and unavailable media require review",
         placeholder: "false"
     },
     {
@@ -2440,23 +2440,40 @@ const evaluatePublication = async ({
     const modelTarget = getModelPublicationTarget(target, options.articleMaxAgeHours);
     const media: MediaAsset[] = [];
     if (options.inspectMedia) {
+        // Names what stopped inspection, so moderators know which item to look at.
+        let failure: string | undefined;
         try {
-            if (target.crosspost !== undefined) throw new Error("Crosspost media inspection is unsupported");
+            if (target.crosspost !== undefined) {
+                failure = "crossposted media isn't supported";
+                throw new Error("Crosspost media inspection is unsupported");
+            }
             const urls = getMediaUrls(target);
             const deadline = Date.now() + 20_000;
             let remainingBytes = DEFAULT_MEDIA_MAX_BYTES;
             for (const url of urls) {
+                const host = new URL(url).host;
                 const remainingMs = deadline - Date.now();
-                if (remainingMs <= 0 || remainingBytes <= 0) throw new Error("Media inspection budget exhausted");
-                const asset = await loadMedia(url, { maxBytes: remainingBytes, timeoutMs: Math.min(10_000, remainingMs) });
-                remainingBytes -= asset.byteLength;
-                media.push(asset);
+                if (remainingMs <= 0 || remainingBytes <= 0) {
+                    failure = `${host}: the post's media is over the size or time limit`;
+                    throw new Error("Media inspection budget exhausted");
+                }
+                try {
+                    const asset = await loadMedia(url, { maxBytes: remainingBytes, timeoutMs: Math.min(10_000, remainingMs) });
+                    remainingBytes -= asset.byteLength;
+                    media.push(asset);
+                } catch (error) {
+                    // The loader's own messages are fixed strings; any other error may carry remote details.
+                    const message = error instanceof Error && error.name === "MediaLoadError" ? error.message : "Media download failed";
+                    failure = `${host}: ${message.charAt(0).toLowerCase()}${message.slice(1)}`;
+                    throw error;
+                }
             }
-        } catch {
+        } catch (error) {
             // Unknown evidence is a hold, not a clean result or a claim that content is NSFW.
+            const detail = error instanceof UninspectableMediaError ? error.detail : (failure ?? "the media could not be loaded");
             const verdict: ModelVerdict = {
                 verdict: "review",
-                reason: "the linked media could not be inspected, so manual review is required",
+                reason: `the linked media could not be inspected (${detail}), so manual review is required`,
                 matchedRuleIndexes: []
             };
             await writeAuditLogEntry({

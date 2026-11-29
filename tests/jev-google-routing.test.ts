@@ -13,7 +13,7 @@ vi.mock("@pkcprotocol/pkc-logger", () => ({ default: () => Object.assign(vi.fn()
 const GOOGLE_URL = "https://generativelanguage.googleapis.com/v1beta/decisions";
 const JEV_URL = "https://api.typesafe.ai/v1/systemone";
 const REVIEWER_URL = "https://api.example.com/v1/responses";
-const MEDIA_URL = "https://cdn.example.com/opaque";
+const MEDIA_URL = "https://cdn.example.com/upload.png";
 const PRIVATE_PROMPT = "Synthetic private policy: review clear community-rule violations.";
 const mediaBytes = "synthetic-private-image-bytes";
 const asset = {
@@ -279,8 +279,20 @@ describe("hybrid media routing through the challenge entry point", () => {
     });
 
     it.each([
-        { name: "HTML page", publication: { link: "https://example.com/article" }, retrievals: 1 },
-        { name: "YouTube embed", publication: { link: "https://www.youtube.com/watch?v=synthetic" }, retrievals: 1 },
+        { name: "an attached YouTube link", publication: { link: "https://www.youtube.com/watch?v=synthetic" } },
+        {
+            name: "a BitChute link in a reply",
+            publication: { parentCid: "thread", content: "it's over.\nhttps://www.bitchute.com/video/synthetic" }
+        },
+        { name: "an article link in a reply", publication: { parentCid: "thread", content: "Source: https://example.com/article" } }
+    ])("moderates $name as text without downloading it", async ({ publication }) => {
+        expect(await run({ publication })).toEqual({ success: true });
+        expect(loadMedia).not.toHaveBeenCalled();
+        expect(routes()).toEqual([JEV_URL]);
+    });
+
+    it.each([
+        { name: "attached HTML page", publication: { link: "https://example.com/article" }, retrievals: 0 },
         { name: "crosspost", publication: { crosspost: { commentCid: "original" } }, retrievals: 0 },
         { name: "malformed gallery", publication: { gallery: [{ url: MEDIA_URL }, {}] }, retrievals: 0 }
     ])("holds an unsupported $name before Jev or Google can approve its text", async ({ publication, retrievals }) => {
