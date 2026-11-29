@@ -109,8 +109,11 @@ describe("Google Decisions media challenge", () => {
         expect(JSON.parse(fetchMock.mock.calls[0][1].body).input).toHaveLength(1);
     });
 
-    it("maps materialized UI provider defaults to Google", async () => {
-        expect(await run({ options: { apiUrl: "https://api.openai.com/v1/responses", model: "gpt-5.4-nano" } })).toEqual({ success: true });
+    it.each([
+        ["https://api.openai.com/v1/responses", "gpt-5.4-nano"],
+        ["https://api.openai.com/v1/responses/", " gpt-5.4-nano "]
+    ])("maps materialized UI provider defaults to Google: %j", async (apiUrl, model) => {
+        expect(await run({ options: { apiUrl, model } })).toEqual({ success: true });
         expect(fetchMock.mock.calls[0][0]).toBe(endpoint);
         expect(JSON.parse(fetchMock.mock.calls[0][1].body).model).toBe("gemini-decision-1");
     });

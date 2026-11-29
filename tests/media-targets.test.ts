@@ -108,6 +108,20 @@ describe("publication media targets", () => {
         ).toEqual(["https://files.example/a.mp4", "https://files.example/a.mp4?variant=2"]);
     });
 
+    it("inspects files on an unlisted yt.* host, which no video site moderates", () => {
+        expect(getMediaUrls({ content: "https://yt.example.org/watch?v=1 https://yt.example.org/x.jpg" })).toEqual([
+            "https://yt.example.org/x.jpg"
+        ]);
+    });
+
+    it("derives the ibb.co thumbnail from the same path segment as 5chan", () => {
+        expect(getMediaUrls({ content: "https://ibb.co//AbC123" })).toEqual(["https://i.ibb.co//thumbnail.jpg"]);
+    });
+
+    it("trims a long run of closing parentheses in one pass", () => {
+        expect(getMediaUrls({ content: "https://files.example/a.png" + ")".repeat(40_000) })).toEqual(["https://files.example/a.png"]);
+    });
+
     it("returns no media only when no supported URL surface is present", () => {
         expect(getMediaUrls({})).toEqual([]);
         expect(getMediaUrls({ gallery: [] })).toEqual([]);
@@ -147,7 +161,8 @@ describe("publication media targets", () => {
         ["https://files.example/photo.heic", "https://files.example/photo.heic"],
         ["https://files.example/page?x=.jpg", "https://files.example/page?x=.jpg"],
         ["https://files.example/page#.jpg", "https://files.example/page"],
-        ["https://www.youtube.com/thumb.jpg", "https://www.youtube.com/thumb.jpg"]
+        ["https://www.youtube.com/thumb.jpg", "https://www.youtube.com/thumb.jpg"],
+        ["https://yt.example.org/clip.mp4", "https://yt.example.org/clip.mp4"]
     ])("inspects an attached link that a client or the community thumbnail fetch shows as a file: %s", (url, inspected) => {
         expect(getMediaUrls({ link: { url } })).toEqual([inspected]);
     });
@@ -158,12 +173,12 @@ describe("publication media targets", () => {
         "https://www.bitchute.com/video/pZTx0THcjsRT/",
         "https://www.reddit.com/r/pics/",
         "https://x.com/user",
-        "https://yt.example.org/watch?v=1"
+        "https://www.youtube.com/watch?v=1&format=mp4"
     ])("moderates an attached video or social site link as text: %s", (url) => {
         expect(getMediaUrls({ link: { url } })).toEqual([]);
     });
 
-    it.each(["https://news.example/article", "https://files.example/download?id=1"])(
+    it.each(["https://news.example/article", "https://files.example/download?id=1", "https://yt.example.org/watch?v=1"])(
         "holds an attached web page, whose preview image clients show but the challenge does not crawl: %s",
         (url) => {
             expect(() => getMediaUrls({ link: { url } })).toThrow(UninspectableMediaError);
@@ -205,10 +220,16 @@ describe("publication media targets", () => {
         expect(() => getMediaUrls({ link: {} })).toThrow("Media inspection requires a valid HTTP(S) URL.");
     });
 
-    it.each(["http://", "https://?", "https://user:synthetic-secret@files.example/a.png"])(
-        "holds malformed or credentialed content URLs rather than dropping them",
+    it.each(["make sure the site uses https:// not http://", "https://? and https://."])(
+        "moderates a bare scheme that no client can parse as text: %s",
         (content) => {
-            expect(() => getMediaUrls({ content })).toThrow("Media inspection requires a valid HTTP(S) URL.");
+            expect(getMediaUrls({ content })).toEqual([]);
         }
     );
+
+    it("holds credentialed content URLs rather than dropping them", () => {
+        expect(() => getMediaUrls({ content: "https://user:synthetic-secret@files.example/a.png" })).toThrow(
+            "Media inspection requires a valid HTTP(S) URL."
+        );
+    });
 });

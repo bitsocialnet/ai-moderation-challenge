@@ -21,6 +21,15 @@ export const ModelVerdictSchema = z
     })
     .strict();
 
+// A Luna still-image second opinion: one completed assistant message holding one text item with only the decision.
+export const LunaImageReviewMessageSchema = z.object({
+    type: z.literal("message"),
+    role: z.literal("assistant"),
+    status: z.literal("completed"),
+    content: z.tuple([z.object({ type: z.literal("output_text"), text: z.string() })])
+});
+export const LunaImageDecisionSchema = z.object({ decision: z.enum(["ALLOW", "REVIEW", "UNCERTAIN"]) }).strict();
+
 export type Branch = z.infer<typeof BranchSchema>;
 export type ApiFormat = z.infer<typeof ApiFormatSchema>;
 export type ReasoningEffort = z.infer<typeof ReasoningEffortSchema>;
@@ -137,12 +146,15 @@ export const createOptionsSchema = (optionInputs: ReadonlyArray<OptionInput>) =>
             const input = { ...value } as Record<string, unknown>;
             const isGoogle = (format: unknown) => typeof format === "string" && format.trim().toLowerCase() === "google-decisions";
             const isEmpty = (option: unknown) => option === undefined || option === null || (typeof option === "string" && !option.trim());
+            // Compare as the fields normalize them, so a trailing slash or padding still counts as the legacy default.
+            const isDefaultUrl = (option: unknown) =>
+                isEmpty(option) || (typeof option === "string" && normalizeUrl(option.trim()) === DEFAULT_API_URL);
+            const isDefaultModel = (option: unknown) => isEmpty(option) || (typeof option === "string" && option.trim() === DEFAULT_MODEL);
             if (isGoogle(input.apiFormat)) {
-                if (isEmpty(input.apiUrl) || input.apiUrl === DEFAULT_API_URL) input.apiUrl = GOOGLE_DECISIONS_API_URL;
-                if (isEmpty(input.model) || input.model === DEFAULT_MODEL) input.model = GOOGLE_DECISIONS_MODEL;
+                if (isDefaultUrl(input.apiUrl)) input.apiUrl = GOOGLE_DECISIONS_API_URL;
+                if (isDefaultModel(input.model)) input.model = GOOGLE_DECISIONS_MODEL;
             }
-            if (isGoogle(input.triageApiFormat) && (isEmpty(input.triageApiUrl) || input.triageApiUrl === DEFAULT_API_URL))
-                input.triageApiUrl = GOOGLE_DECISIONS_API_URL;
+            if (isGoogle(input.triageApiFormat) && isDefaultUrl(input.triageApiUrl)) input.triageApiUrl = GOOGLE_DECISIONS_API_URL;
             return input;
         },
         z

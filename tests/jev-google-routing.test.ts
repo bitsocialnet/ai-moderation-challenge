@@ -383,21 +383,42 @@ describe("Luna second opinions on still images", () => {
             image_url: "data:image/png;base64," + png
         });
     });
-    it.each(["uncertain", "invalid", "refusal", "incomplete", "network"])("keeps review when Luna is %s", async (mode) => {
-        fetchMock.mockResolvedValueOnce(google({ hasMedia: true, review: 0.2, assessable: 0.4 }));
-        if (mode === "network") fetchMock.mockRejectedValueOnce(Error("offline"));
-        else
-            fetchMock.mockResolvedValueOnce(
-                mode === "refusal"
-                    ? json({ status: "completed", output: [] })
-                    : reply(
-                          mode === "incomplete" ? "ALLOW" : mode === "uncertain" ? "REVIEW" : "maybe",
-                          mode === "incomplete" ? "incomplete" : "completed"
-                      )
-            );
-        expect((await run({ options, publication, branch: "review" })).success).toBe(true);
-        expect(routes()).toEqual([GOOGLE_URL, endpoint]);
-    });
+    it.each(["uncertain", "invalid", "refusal", "incomplete", "network", "array-like content"])(
+        "keeps review when Luna is %s",
+        async (mode) => {
+            fetchMock.mockResolvedValueOnce(google({ hasMedia: true, review: 0.2, assessable: 0.4 }));
+            if (mode === "network") fetchMock.mockRejectedValueOnce(Error("offline"));
+            else if (mode === "array-like content")
+                fetchMock.mockResolvedValueOnce(
+                    json({
+                        model: "gpt-6-luna",
+                        status: "completed",
+                        output: [
+                            {
+                                type: "message",
+                                role: "assistant",
+                                status: "completed",
+                                content: { length: 1, 0: { type: "output_text", text: JSON.stringify({ decision: "ALLOW" }) } }
+                            }
+                        ]
+                    })
+                );
+            else
+                fetchMock.mockResolvedValueOnce(
+                    mode === "refusal"
+                        ? json({ status: "completed", output: [] })
+                        : reply(
+                              mode === "incomplete" ? "ALLOW" : mode === "uncertain" ? "REVIEW" : "maybe",
+                              mode === "incomplete" ? "incomplete" : "completed"
+                          )
+                );
+            expect(await run({ options, publication, branch: "review" })).toMatchObject({
+                success: true,
+                commentUpdate: { reason: expect.any(String) }
+            });
+            expect(routes()).toEqual([GOOGLE_URL, endpoint]);
+        }
+    );
     it.each([
         "clear violation",
         "low assessability with clear violation",

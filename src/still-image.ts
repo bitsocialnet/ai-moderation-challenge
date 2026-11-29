@@ -56,6 +56,12 @@ function singleJpeg(bytes: Buffer): boolean {
     return false;
 }
 
+// A VP8 or VP8L chunk without its frame header and signature carries no image.
+const hasWebpFrame = (bytes: Buffer, data: number, size: number, name: string) =>
+    name === "VP8 "
+        ? size >= 10 && bytes[data + 3] === 0x9d && bytes[data + 4] === 0x01 && bytes[data + 5] === 0x2a
+        : size >= 5 && bytes[data] === 0x2f;
+
 export function isStillImage(asset: MediaAsset): boolean {
     if (asset.type !== "image") return false;
     const bytes = Buffer.from(asset.data, "base64");
@@ -72,11 +78,12 @@ export function isStillImage(asset: MediaAsset): boolean {
         const name = bytes.toString("latin1", nameOffset, nameOffset + 4);
         if (["acTL", "fcTL", "fdAT", "ANIM", "ANMF"].includes(name)) return false;
         if (!png && name === "VP8X" && bytes[offset + 8]! & 2) return false;
+        const data = offset + 8;
         offset += png ? size + 12 : size + (size % 2) + 8;
         if (png && name === "IEND") return size === 0 && hasPixels && offset === bytes.length;
         if (png && name === "IDAT") hasPixels = true;
         if (!png && (name === "VP8 " || name === "VP8L")) {
-            if (hasPixels) return false;
+            if (hasPixels || !hasWebpFrame(bytes, data, size, name)) return false;
             hasPixels = true;
         }
     }

@@ -26,4 +26,16 @@ describe("still image admission", () => {
             expect(check(Buffer.concat([bytes, bytes]))).toBe(false);
         });
     }
+    it.each([
+        ["an empty VP8 chunk", Buffer.alloc(0)],
+        ["a VP8 chunk without its start code", Buffer.alloc(10)],
+        ["an empty VP8L chunk", Buffer.alloc(0), "VP8L"]
+    ])("rejects a WebP with %s", (_label, frame, name = "VP8 ") => {
+        const chunk = Buffer.concat([Buffer.from(name as string), Buffer.alloc(4), frame as Buffer]);
+        chunk.writeUInt32LE((frame as Buffer).length, 4);
+        const bytes = Buffer.concat([Buffer.from("RIFF"), Buffer.alloc(4), Buffer.from("WEBP"), chunk]);
+        bytes.writeUInt32LE(bytes.length - 8, 4);
+        const asset = { type: "image" as const, mimeType: "image/webp", sha256: "", byteLength: bytes.length };
+        expect(isStillImage({ ...asset, data: bytes.toString("base64") })).toBe(false);
+    });
 });

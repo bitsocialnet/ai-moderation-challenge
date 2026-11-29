@@ -212,6 +212,11 @@ describe("bounded direct media loading", () => {
         await expect(loadMedia("https://media.example/x.png")).rejects.toThrow("do not match");
     });
 
+    it("compares signature bytes exactly, without dropping their high bit", async () => {
+        serve({ bytes: Buffer.concat([Buffer.from([0xc7]), Buffer.from("IF89a1234567")]), headers: { "content-type": "image/gif" } });
+        await expect(loadMedia("https://media.example/x.gif")).rejects.toThrow("do not match");
+    });
+
     it("rejects a compressed response instead of decompressing an unbounded body", async () => {
         serve({ headers: { "content-type": "image/png", "content-encoding": "gzip" } });
         await expect(loadMedia("https://media.example/x.png")).rejects.toThrow("Compressed");
@@ -273,6 +278,25 @@ describe("bounded direct media loading", () => {
         finishDns([{ address: "8.8.8.8", family: 4 }]);
         await Promise.resolve();
         expect(requestMock).not.toHaveBeenCalled();
+    });
+
+    it("keeps timed-out lookups counted until they settle, so a stalled resolver cannot pile up lookups", async () => {
+        vi.useFakeTimers();
+        const finish: Array<(addresses: Array<{ address: string; family: number }>) => void> = [];
+        lookupMock.mockImplementation(() => new Promise((resolve) => finish.push(resolve)));
+        const stalled = Array.from({ length: 4 }, () => loadMedia("https://media.example/x.png", { timeoutMs: 100 }));
+        const assertions = stalled.map((result) => expect(result).rejects.toThrow("timed out"));
+        await vi.advanceTimersByTimeAsync(100);
+        await Promise.all(assertions);
+        await expect(loadMedia("https://media.example/x.png")).rejects.toThrow(/^Media host lookup is busy$/);
+        expect(lookupMock).toHaveBeenCalledTimes(4);
+
+        for (const resolve of finish) resolve([{ address: "8.8.8.8", family: 4 }]);
+        await vi.advanceTimersByTimeAsync(0);
+        vi.useRealTimers();
+        lookupMock.mockResolvedValue([{ address: "8.8.8.8", family: 4 }]);
+        serve();
+        expect(await loadMedia("https://media.example/x.png")).toMatchObject({ mimeType: "image/png" });
     });
 
     it("the deadline aborts an incomplete response body", async () => {

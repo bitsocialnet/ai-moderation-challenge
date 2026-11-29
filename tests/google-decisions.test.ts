@@ -95,6 +95,9 @@ describe("Google Decisions request", () => {
             expect(JSON.stringify(body)).not.toContain(asset.sha256);
         }
         expect(Object.keys(body.questions)).toEqual(["decision", "rule_0", "rule_1", "media_assessable"]);
+        // Boards without rules still need every item assessable under the global policy.
+        expect(body.questions.media_assessable).toMatchObject({ instructions: expect.stringContaining("every supplied media item") });
+        expect(body.questions.media_assessable).toMatchObject({ instructions: expect.stringContaining("trustedPolicy") });
     });
 
     it("keeps publication and media instructions untrusted and checks each supplied board rule", () => {
@@ -129,6 +132,15 @@ describe("Google Decisions request", () => {
                 ...request,
                 payload: { ...payload, community: { rules: [...request.payload.community.rules, "One too many"] } }
             })
+        ).toThrow(/Too many community rules/);
+    });
+
+    it("fits 999 rules when no media is supplied", () => {
+        const rules = Array.from({ length: 999 }, (_, index) => `Rule ${index}`);
+        const request = { model: "gemini-decision-1", systemPrompt: "Board policy.", payload: { ...payload, community: { rules } } };
+        expect(Object.keys(createGoogleDecisionsRequestBody(request).questions)).toHaveLength(1000);
+        expect(() =>
+            createGoogleDecisionsRequestBody({ ...request, payload: { ...payload, community: { rules: [...rules, "One too many"] } } })
         ).toThrow(/Too many community rules/);
     });
 });

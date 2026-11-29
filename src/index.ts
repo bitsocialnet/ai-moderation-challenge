@@ -31,6 +31,8 @@ import {
     DEFAULT_MODEL,
     DEFAULT_JEV_API_URL,
     DEFAULT_JEV_MODEL,
+    LunaImageDecisionSchema,
+    LunaImageReviewMessageSchema,
     ModelVerdictSchema,
     createOptionsSchema,
     type ApiFormat,
@@ -2384,20 +2386,11 @@ const requestCascadedVerdict = async ({
                     if (!isRecord(data) || data.status !== "completed" || data.model !== triage.model || !Array.isArray(data.output))
                         throw new Error("Incomplete Luna image review");
                     const messages = data.output.filter((item) => item?.type !== "reasoning");
-                    const message = messages[0];
-                    if (
-                        messages.length !== 1 ||
-                        message?.type !== "message" ||
-                        message.role !== "assistant" ||
-                        message.status !== "completed" ||
-                        message.content?.length !== 1 ||
-                        message.content[0]?.type !== "output_text"
-                    )
-                        throw new Error("Invalid Luna image review");
-                    const parsed: unknown = JSON.parse(message.content[0].text);
-                    const answer = isRecord(parsed) && Object.keys(parsed).length === 1 ? parsed.decision : undefined;
-                    if (answer !== "ALLOW" && answer !== "REVIEW" && answer !== "UNCERTAIN") throw new Error("Invalid Luna image verdict");
-                    return { verdict: answer === "ALLOW" ? ("allow" as const) : ("review" as const) };
+                    const message = messages.length === 1 ? LunaImageReviewMessageSchema.safeParse(messages[0]) : undefined;
+                    if (!message?.success) throw new Error("Invalid Luna image review");
+                    const answer = LunaImageDecisionSchema.safeParse(JSON.parse(message.data.content[0].text));
+                    if (!answer.success) throw new Error("Invalid Luna image verdict");
+                    return { verdict: answer.data.decision === "ALLOW" ? ("allow" as const) : ("review" as const) };
                 }
             });
             return verdict.verdict === "allow" ? { verdict, model: triage.model, stage: triage.stage } : google;

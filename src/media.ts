@@ -25,6 +25,17 @@ class MediaLoadError extends Error {
     }
 }
 
+// A lookup keeps a libuv thread after its download times out. Capping lookups that have not settled, at the
+// challenge's media inspection limit, keeps a stalled resolver from filling the threadpool fs calls share.
+const MAX_PENDING_LOOKUPS = 4;
+let pendingLookups = 0;
+
+const lookupPublicHost = (hostname: string) => {
+    if (pendingLookups >= MAX_PENDING_LOOKUPS) throw new MediaLoadError("Media host lookup is busy");
+    pendingLookups++;
+    return lookup(hostname, { all: true, verbatim: true }).finally(() => pendingLookups--);
+};
+
 const excludedAddresses = new BlockList();
 for (const [address, prefix] of [
     ["0.0.0.0", 8],
@@ -71,7 +82,7 @@ const mimeTypes: Record<string, { type: MediaAsset["type"]; mimeType: string; ma
         matches: (bytes) =>
             bytes.length >= 33 &&
             bytes.subarray(0, 8).equals(Buffer.from("89504e470d0a1a0a", "hex")) &&
-            bytes.toString("ascii", 12, 16) === "IHDR"
+            bytes.toString("latin1", 12, 16) === "IHDR"
     },
     "image/jpeg": {
         type: "image",
@@ -81,17 +92,17 @@ const mimeTypes: Record<string, { type: MediaAsset["type"]; mimeType: string; ma
     "image/gif": {
         type: "image",
         mimeType: "image/gif",
-        matches: (bytes) => bytes.length >= 13 && ["GIF87a", "GIF89a"].includes(bytes.toString("ascii", 0, 6))
+        matches: (bytes) => bytes.length >= 13 && ["GIF87a", "GIF89a"].includes(bytes.toString("latin1", 0, 6))
     },
     "image/webp": {
         type: "image",
         mimeType: "image/webp",
-        matches: (bytes) => bytes.length >= 12 && bytes.toString("ascii", 0, 4) === "RIFF" && bytes.toString("ascii", 8, 12) === "WEBP"
+        matches: (bytes) => bytes.length >= 12 && bytes.toString("latin1", 0, 4) === "RIFF" && bytes.toString("latin1", 8, 12) === "WEBP"
     },
     "video/mp4": {
         type: "video",
         mimeType: "video/mp4",
-        matches: (bytes) => bytes.length >= 12 && bytes.toString("ascii", 4, 8) === "ftyp"
+        matches: (bytes) => bytes.length >= 12 && bytes.toString("latin1", 4, 8) === "ftyp"
     },
     "video/webm": {
         type: "video",
@@ -104,13 +115,13 @@ const mimeTypes: Record<string, { type: MediaAsset["type"]; mimeType: string; ma
     "audio/wav": {
         type: "audio",
         mimeType: "audio/wav",
-        matches: (bytes) => bytes.length >= 12 && bytes.toString("ascii", 0, 4) === "RIFF" && bytes.toString("ascii", 8, 12) === "WAVE"
+        matches: (bytes) => bytes.length >= 12 && bytes.toString("latin1", 0, 4) === "RIFF" && bytes.toString("latin1", 8, 12) === "WAVE"
     },
     "audio/mpeg": {
         type: "audio",
         mimeType: "audio/mp3",
         matches: (bytes) =>
-            (bytes.length >= 10 && bytes.toString("ascii", 0, 3) === "ID3") ||
+            (bytes.length >= 10 && bytes.toString("latin1", 0, 3) === "ID3") ||
             (bytes.length >= 4 &&
                 bytes[0] === 0xff &&
                 (bytes[1] & 0xe0) === 0xe0 &&
@@ -124,14 +135,14 @@ const mimeTypes: Record<string, { type: MediaAsset["type"]; mimeType: string; ma
         mimeType: "audio/ogg",
         matches: (bytes) =>
             bytes.length >= 27 &&
-            bytes.toString("ascii", 0, 4) === "OggS" &&
+            bytes.toString("latin1", 0, 4) === "OggS" &&
             bytes[4] === 0 &&
             ["OpusHead", "vorbis", "Speex", "fLaC"].some((codec) => bytes.subarray(5, 512).includes(Buffer.from(codec)))
     },
     "application/pdf": {
         type: "document",
         mimeType: "application/pdf",
-        matches: (bytes) => bytes.length >= 8 && bytes.toString("ascii", 0, 5) === "%PDF-"
+        matches: (bytes) => bytes.length >= 8 && bytes.toString("latin1", 0, 5) === "%PDF-"
     }
 };
 mimeTypes["image/jpg"] = mimeTypes["image/jpeg"];
@@ -217,7 +228,7 @@ export const loadMedia = async (
         timer.unref?.();
     });
     const download = async () => {
-        const addresses = ipFamily ? [{ address: hostname, family: ipFamily }] : await lookup(hostname, { all: true, verbatim: true });
+        const addresses = ipFamily ? [{ address: hostname, family: ipFamily }] : await lookupPublicHost(hostname);
         if (controller.signal.aborted) throw new MediaLoadError("Media download timed out");
         if (!addresses.length || addresses.some(({ address }) => !isPublicMediaAddress(address))) {
             throw new MediaLoadError("Media destination is not a public address");

@@ -141,9 +141,9 @@ const hasVimeoVideoId = (url: URL) => {
     return /^\d+$/.test(parts[idIndex] ?? "");
 };
 
-// 5chan's canEmbed, plus its rule that any yt.* host is a player.
+// 5chan's canEmbed. 5chan also plays any yt.* host, but an unlisted yt.* host is the author's own site,
+// whose preview image and files nobody moderates, so it is treated like any other host.
 const isFivechanEmbed = (url: URL) => {
-    if (url.host.startsWith("yt.")) return true;
     if (X_HOSTS.has(url.host)) return hasXStatusId(url);
     if (REDDIT_HOSTS.has(url.host)) return url.pathname.includes("/comments/");
     if (VIMEO_HOSTS.has(url.host)) return hasVimeoVideoId(url);
@@ -156,20 +156,30 @@ const getContentMediaUrl = (href: string): string | undefined => {
     const url = new URL(href);
     if (isNextImage(url)) return href;
     // 5chan web previews ibb.co pages with this derived thumbnail.
-    if (url.host === "ibb.co") return `https://i.ibb.co/${pathParts(url)[0] ?? ""}/thumbnail.jpg`;
+    if (url.host === "ibb.co") return `https://i.ibb.co/${url.pathname.split("/")[1] ?? ""}/thumbnail.jpg`;
     if (isFivechanEmbed(url)) return undefined;
     return FIVECHAN_MEDIA_EXTENSIONS.has(getFivechanExtension(url)) ? href : undefined;
 };
 
 // An attached link to a video or social site shows that site's own player or preview image.
-const isEmbedSite = (url: URL) => url.host.startsWith("yt.") || EMBED_HOSTS.has(url.host);
+const isEmbedSite = (url: URL) => EMBED_HOSTS.has(url.host);
 
-// The attached link: media if any client or the community's thumbnail fetch shows it as one.
-// pkc-js tests the suffix of the link as published, fragment included.
+// Seedit's canEmbed, which has no Vimeo player.
+const isSeeditEmbed = (url: URL) =>
+    REDDIT_HOSTS.has(url.host) ? url.pathname.includes("/comments/") : !VIMEO_HOSTS.has(url.host) && EMBED_HOSTS.has(url.host);
+
+const isSeeditMedia = (url: URL) => {
+    const extension = getSeeditExtension(url);
+    // Seedit's embed check wins over every file type except PDF.
+    return SEEDIT_MEDIA_EXTENSIONS.has(extension) && (extension === "pdf" || !isSeeditEmbed(url));
+};
+
+// The attached link: media if any client or the community's thumbnail fetch shows it as one. Each client's
+// embed check wins over its own file hints. pkc-js tests the suffix of the link as published, fragment included.
 const isAttachedMedia = (url: URL, published: string) =>
     isNextImage(url) ||
-    FIVECHAN_MEDIA_EXTENSIONS.has(getFivechanExtension(url)) ||
-    SEEDIT_MEDIA_EXTENSIONS.has(getSeeditExtension(url)) ||
+    (!isFivechanEmbed(url) && FIVECHAN_MEDIA_EXTENSIONS.has(getFivechanExtension(url))) ||
+    isSeeditMedia(url) ||
     PKC_THUMBNAIL_SUFFIXES.some((suffix) => published.toLowerCase().endsWith(suffix));
 
 const normalizeMediaUrl = (value: unknown): string => {
@@ -192,21 +202,25 @@ const normalizeMediaUrl = (value: unknown): string => {
 };
 
 const trimContentUrl = (raw: string): string => {
-    let url = raw;
-    while (url) {
-        const withoutPunctuation = url.replace(/[.,;:!?"']+$/, "");
-        if (withoutPunctuation !== url) {
-            url = withoutPunctuation;
+    // Trimming punctuation never changes the parenthesis counts, so each kind is counted once.
+    const opening = raw.split("(").length - 1;
+    let closing = raw.split(")").length - 1;
+    let end = raw.length;
+    while (end > 0) {
+        const last = raw[end - 1]!;
+        if (`.,;:!?"'`.includes(last)) {
+            end--;
             continue;
         }
         // 5chan's bare URL parser strips unmatched trailing closing parentheses.
-        if (url.endsWith(")") && (url.match(/\)/g)?.length ?? 0) > (url.match(/\(/g)?.length ?? 0)) {
-            url = url.slice(0, -1);
+        if (last === ")" && closing > opening) {
+            end--;
+            closing--;
             continue;
         }
         break;
     }
-    return url;
+    return raw.slice(0, end);
 };
 
 const requireMatchingBareUrl = (source: string, start: number, destination: string) => {
@@ -248,6 +262,12 @@ const checkSecondaryDestinations = (content: string) => {
     }
 };
 
+// A bare URL no client can parse, such as a lone "https://", is never rendered as media.
+const getBareContentUrl = (raw: string) => {
+    const url = trimContentUrl(raw);
+    return URL.canParse(url) ? url : undefined;
+};
+
 function* getContentUrls(content: string): Iterable<string> {
     checkSecondaryDestinations(content);
     const links = new RegExp(CONTENT_LINK_PATTERN);
@@ -257,7 +277,8 @@ function* getContentUrls(content: string): Iterable<string> {
     while ((match = links.exec(content)) !== null) {
         const [, imageMarker, label, unsupportedLink, autolink, bare] = match;
         if (bare !== undefined) {
-            yield trimContentUrl(bare);
+            const url = getBareContentUrl(bare);
+            if (url !== undefined) yield url;
             continue;
         }
         // A URL after a closing label can be nested or malformed Markdown.
@@ -285,7 +306,10 @@ function* getContentUrls(content: string): Iterable<string> {
             requireMatchingBareUrl(content, start + (angleUrl === undefined ? 0 : 1), url);
         }
 
-        for (const labelUrl of label.matchAll(BARE_URL_PATTERN)) yield trimContentUrl(labelUrl[0]);
+        for (const labelUrl of label.matchAll(BARE_URL_PATTERN)) {
+            const bareUrl = getBareContentUrl(labelUrl[0]);
+            if (bareUrl !== undefined) yield bareUrl;
+        }
         yield url;
         links.lastIndex = destinations.lastIndex;
     }
