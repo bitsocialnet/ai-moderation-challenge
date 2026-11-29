@@ -7,7 +7,10 @@ Run as root from this install folder on the node, in order:
   python3 switch.py <previous-install-dir> apply           switch the rest
   python3 switch.py <previous-install-dir> verify          check every board matches the plan
 Settings are read from the community databases read-only and written only through `bitsocial community edit`.
-To roll back, run it from the previous install with this install as <previous-install-dir>.
+Each previous install gets its own state in rollouts/<previous-install-name>/ (manifest.json and backups/), so
+rolling back, by running this from the previous install with this install as <previous-install-dir>, never
+reuses another rollout's manifest. A verified rollout is kept under a timestamped name when the same pair is
+inventoried again; an unverified one must be finished first.
 """
 import copy
 import hashlib
@@ -49,10 +52,13 @@ def boards():
     return subprocess.check_output(['bitsocial', 'community', 'list', '-q'], text=True).splitlines()
 
 
-def inventory(previous):
-    manifest = Path('manifest.json')
-    assert not manifest.exists(), 'manifest.json exists; this install was already inventoried'
-    Path('backups').mkdir()
+def inventory(previous, state):
+    manifest = state / 'manifest.json'
+    if manifest.exists():
+        assert (state / 'verified').exists(), str(manifest) + ' is an unverified rollout; finish it with canary, apply and verify'
+        state.rename(state.with_name(state.name + time.strftime('.%Y%m%dT%H%M%S')))
+    # Without a manifest, backups/ is left from an interrupted inventory and is rewritten.
+    (state / 'backups').mkdir(parents=True, exist_ok=True)
     data = {}
     for address in boards():
         community = get(address)
@@ -64,7 +70,7 @@ def inventory(previous):
             assert sfw(community) and len(branches) == 2, address
             assert {o['branch'] for o in options} == {'allow', 'review'}, address
             assert options[0] == dict(options[1], branch=options[0]['branch']), address
-            Path('backups', address + '.json').write_text(json.dumps({'settings': {'challenges': current}}))
+            (state / 'backups' / (address + '.json')).write_text(json.dumps({'settings': {'challenges': current}}))
             planned = copy.deepcopy(current)
             for i in branches:
                 planned[i]['path'] = entry
@@ -76,8 +82,8 @@ def inventory(previous):
     print('inventoried', len(data), 'boards,', sum(r['target'] for r in data.values()), 'to switch')
 
 
-def switch(previous, only=None):
-    data = json.loads(Path('manifest.json').read_text())
+def switch(previous, state, only=None):
+    data = json.loads((state / 'manifest.json').read_text())
     if only:
         assert data.get(only, {}).get('target'), only + ' is not a board to switch'
     for address, record in data.items():
@@ -111,29 +117,35 @@ def switch(previous, only=None):
         print('switched', address, flush=True)
 
 
-def verify():
-    data = json.loads(Path('manifest.json').read_text())
+def verify(state):
+    data = json.loads((state / 'manifest.json').read_text())
     assert set(boards()) == set(data), 'board list changed since inventory'
     counts = Counter()
     for address, record in data.items():
         community = get(address)
         assert sfw(community) == record['sfw'] and digest(challenges(community)) == record.get('after', record['before']), address
         counts['switched' if record['target'] else 'untouched'] += 1
+    (state / 'verified').touch()
     print(dict(counts))
 
 
 if __name__ == '__main__':
     os.umask(0o077)
     os.chdir(install)
-    previous = str(Path(sys.argv[1]).resolve() / 'router.mjs')
+    if len(sys.argv) < 3:
+        sys.exit(__doc__)
+    previous_install = Path(sys.argv[1]).resolve()
+    assert previous_install != install, 'the previous install must be another folder'
+    previous = str(previous_install / 'router.mjs')
+    state = Path('rollouts', previous_install.name)
     mode = sys.argv[2]
     if mode == 'inventory':
-        inventory(previous)
+        inventory(previous, state)
     elif mode == 'canary':
-        switch(previous, only=sys.argv[3])
+        switch(previous, state, only=sys.argv[3])
     elif mode == 'apply':
-        switch(previous)
+        switch(previous, state)
     elif mode == 'verify':
-        verify()
+        verify(state)
     else:
         sys.exit(__doc__)

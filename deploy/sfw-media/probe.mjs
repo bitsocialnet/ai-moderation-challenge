@@ -22,7 +22,13 @@ const cases = {
     "BitChute in text only": { publication: { content: `it's over.\n${bitchute}` }, route: "text" },
     "attached YouTube link": { publication: { link: "https://www.youtube.com/watch?v=dQw4w9WgXcQ", content: "Classic." }, route: "text" },
     "article link in text": { publication: { content: "Source: https://www.bbc.com/news/technology" }, route: "text" },
-    "attached web page": { publication: { link: "https://www.bbc.com/news/technology" }, route: "hold", reason: "www.bbc.com" }
+    // A deterministic hold: the allow branch must fail and the review branch must queue the post.
+    "attached web page": {
+        publication: { link: "https://www.bbc.com/news/technology" },
+        route: "hold",
+        reason: "www.bbc.com",
+        branches: { allow: false, review: true }
+    }
 };
 
 const work = mkdtempSync("/dev/shm/sfw-media-probe-");
@@ -65,7 +71,8 @@ try {
         const ok =
             route === expected.route &&
             (expected.files === undefined || files === expected.files) &&
-            (expected.reason === undefined || outcomes.review?.reason?.includes(expected.reason));
+            (expected.reason === undefined || outcomes.review?.reason?.includes(expected.reason)) &&
+            Object.entries(expected.branches ?? {}).every(([branch, success]) => outcomes[branch]?.success === success);
         failed ||= !ok;
         console.log(JSON.stringify({ label, ok, route, files, outcomes, stages: attempts.map((a) => a.stage + ":" + (a.status ?? "")) }));
     }
