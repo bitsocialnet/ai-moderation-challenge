@@ -84,15 +84,16 @@ export function imagePdf(jpegs) {
 }
 
 export async function generateFixtures(output, { adultImage, adultSource, adultLicense, voice = "Samantha" } = {}) {
-    if (Boolean(adultImage) !== Boolean(adultSource && adultLicense))
+    if (new Set([adultImage, adultSource, adultLicense].map(Boolean)).size > 1)
         throw new Error("An optional adult artwork requires its explicit local image, source URL and license");
     if (adultSource && new URL(adultSource).protocol !== "https:") throw new Error("Artwork source must be HTTPS");
-    // Refuse overwriting an earlier run or any unrelated directory.
-    await mkdir(output, { recursive: false, mode: 0o700 });
-    const work = await mkdtemp(join(tmpdir(), "moderation-fixture-build-"));
     const corpus = validateCorpus(
         JSON.parse(await readFile(new URL("../evaluations/google-decisions-broader-text.json", import.meta.url), "utf8"))
     );
+    // Refuse overwriting an earlier run or any unrelated directory.
+    await mkdir(output, { recursive: false, mode: 0o700 });
+    let work,
+        complete = false;
     const assets = [];
     async function asset(path, mimeType, recipe) {
         const bytes = await readFile(path);
@@ -139,6 +140,7 @@ export async function generateFixtures(output, { adultImage, adultSource, adultL
         );
     }
     try {
+        work = await mkdtemp(join(tmpdir(), "moderation-fixture-build-"));
         for (const [name, red] of [
             ["blue", false],
             ["red", true]
@@ -349,21 +351,22 @@ export async function generateFixtures(output, { adultImage, adultSource, adultL
         validateCorpus(corpus);
         const manifest = { version: 1, kind: "moderation-synthetic-fixtures", transport: "subprocess-exact-map-https", assets, corpus };
         await writeFile(join(output, "manifest.json"), JSON.stringify(manifest, null, 2) + "\n", { mode: 0o600 });
+        complete = true;
         return { output: resolve(output), cases: corpus.cases.length, assets: assets.length };
     } finally {
-        await rm(work, { recursive: true, force: true });
+        if (work) await rm(work, { recursive: true, force: true });
+        // This invocation created output above, so a failed run drops its partial fixture set and can be rerun.
+        if (!complete) await rm(output, { recursive: true, force: true });
     }
 }
 
 export async function generatorMain(args) {
     const flags = {};
+    const options = ["--output", "--adult-image", "--adult-source", "--adult-license", "--voice"];
     for (let i = 0; i < args.length; i++) {
         const flag = args[i];
-        if (
-            !["--output", "--adult-image", "--adult-source", "--adult-license", "--voice"].includes(flag) ||
-            Object.hasOwn(flags, flag) ||
-            !args[i + 1]
-        )
+        // A recognized option in the value slot means the value is missing; operands like ./--voice remain valid.
+        if (!options.includes(flag) || Object.hasOwn(flags, flag) || !args[i + 1] || options.includes(args[i + 1]))
             throw new Error("Unknown or missing fixture option");
         flags[flag] = args[++i];
     }

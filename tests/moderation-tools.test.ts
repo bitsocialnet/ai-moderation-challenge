@@ -376,7 +376,7 @@ describe("repeatable moderation evaluation", () => {
         const totals = {
             routing: { correct: 4, falseAllows: 0, falseReviews: 1, errors: 2, missing: 0 },
             classifier: {
-                evaluatedResponses: 5,
+                evaluatedResponses: 4,
                 confidentDecisions: 2,
                 coverage: 2 / 7,
                 correct: 2,
@@ -647,7 +647,11 @@ describe("blind media metadata evaluation", () => {
             { apiFormat: "responses", inspectMedia: "true" },
             { apiFormat: "google-decisions", inspectMedia: "false" },
             { apiFormat: "google-decisions", inspectMedia: "true", apiUrl: "https://other.example" },
-            { triageApiFormat: "google-decisions", inspectMedia: "true" }
+            { triageApiFormat: "google-decisions", inspectMedia: "true" },
+            // The fetch guard would block the Responses reviewer that text-path escalation reaches.
+            { apiFormat: "responses", triageApiFormat: "google-decisions", triageModel: "gemini-decision-1", inspectMedia: "true" },
+            { apiFormat: "google-decisions", triageApiFormat: "responses", triageModel: "gpt-5-mini", inspectMedia: "true" },
+            { apiFormat: "google-decisions", inspectMedia: "true", jevMode: "triage" }
         ])
             await expect(liveEvaluation(mediaCorpus, { ...mediaProfile, options: profileOptions }, options)).rejects.toThrow(
                 /requires Google Decisions/

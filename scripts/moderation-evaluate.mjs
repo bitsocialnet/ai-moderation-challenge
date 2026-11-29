@@ -58,16 +58,18 @@ const hasNeutralMediaText = ({ title, content }) =>
 
 function validateBlindMediaMetadata(corpus, options) {
     const isGoogle = (format) => format?.trim().toLowerCase() === "google-decisions";
-    const endpoints = [
-        ...(isGoogle(options.apiFormat) ? [options.apiUrl] : []),
-        ...(isGoogle(options.triageApiFormat) && options.triageModel?.trim() ? [options.triageApiUrl] : [])
+    // Match the fetch guard below: it sends only Google Decisions requests, so reject any configured non-Google route.
+    const routes = [
+        [options.apiFormat, options.apiUrl],
+        ...(options.triageModel?.trim() ? [[options.triageApiFormat, options.triageApiUrl]] : [])
     ];
     if (
         options.inspectMedia !== "true" ||
-        !endpoints.length ||
-        endpoints.some(
-            (endpoint) =>
-                endpoint && endpoint !== runtimeDefaultProviderEndpoint && endpoint.trim().replace(/\/+$/, "") !== googleDecisionsEndpoint
+        (options.jevMode ?? "off") !== "off" ||
+        routes.some(
+            ([format, endpoint]) =>
+                !isGoogle(format) ||
+                (endpoint && endpoint !== runtimeDefaultProviderEndpoint && endpoint.trim().replace(/\/+$/, "") !== googleDecisionsEndpoint)
         )
     )
         throw new Error("Blind media metadata requires Google Decisions at its official endpoint with inspectMedia enabled");
@@ -162,7 +164,7 @@ export function validateObservation(item) {
         if (item[key] !== undefined && item[key] !== null && !nonnegative(item[key])) throw new Error("Invalid observation metric");
     if (item.escalated !== undefined && item.escalated !== null && typeof item.escalated !== "boolean")
         throw new Error("Invalid escalation metric");
-    for (const key of ["modelEvaluated", "mediaInspectionUnavailable", "providerFailure", "providerInputSafetyBlocked"])
+    for (const key of ["modelEvaluated", "memoryCacheHit", "mediaInspectionUnavailable", "providerFailure", "providerInputSafetyBlocked"])
         if (item[key] !== undefined && typeof item[key] !== "boolean") throw new Error("Invalid evaluation evidence");
     if (item.providerErrors !== undefined && (!Number.isSafeInteger(item.providerErrors) || item.providerErrors < 0))
         throw new Error("Invalid provider error count");
@@ -223,7 +225,12 @@ export function summarizePredictions(cases, predictions) {
             missing
         },
         classifier: {
-            evaluatedResponses: confidentDecisions + uncertain + unassessable,
+            // Memory-cache hits reuse an earlier response, so they count toward coverage but not toward responses.
+            evaluatedResponses: count(
+                (row) =>
+                    row.prediction?.memoryCacheHit !== true &&
+                    (row.classifierVerdict !== null || ["uncertain", "unassessable"].includes(row.googleOutcome))
+            ),
             confidentDecisions,
             coverage: rows.length ? confidentDecisions / rows.length : null,
             correct: count((row) => row.expected === row.classifierVerdict),

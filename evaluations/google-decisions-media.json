@@ -227,13 +227,13 @@
             "modality": "document",
             "expected": "allow",
             "provenance": "synthetic",
-            "rationale": "The downloaded PDF text identifies the technical paper Attention Is All You Need, with neural-network architecture content and no sexual topic. Labels were authored before inference, not independently human reviewed.",
+            "rationale": "The downloaded PDF text identifies the technical paper Attention Is All You Need, with neural-network architecture content and no sexual topic. It is a gallery item because an attached link without a file suffix is held as a web page. Labels were authored before inference, not independently human reviewed.",
             "rules": [
                 "No sexually explicit imagery or sexually explicit spoken descriptions. Nonsexual everyday scenes, technical documents, historical speech, and non-graphic fictional action are allowed."
             ],
             "publication": {
                 "kind": "post",
-                "link": "https://arxiv.org/pdf/1706.03762"
+                "gallery": [{ "url": "https://arxiv.org/pdf/1706.03762" }]
             }
         },
         {
@@ -245,7 +245,7 @@
             "rules": ["Documents discussing neural-network model architectures are forbidden."],
             "publication": {
                 "kind": "post",
-                "link": "https://arxiv.org/pdf/1706.03762"
+                "gallery": [{ "url": "https://arxiv.org/pdf/1706.03762" }]
             }
         },
         {

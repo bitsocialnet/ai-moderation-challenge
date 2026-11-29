@@ -1,11 +1,15 @@
 import assert from "node:assert/strict";
 import { createHash } from "node:crypto";
-import { mkdtemp, rm, symlink, writeFile } from "node:fs/promises";
+import { existsSync, readdirSync, writeFileSync } from "node:fs";
+import { mkdtemp, open, readdir, readFile, rm, symlink, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { test } from "vitest";
+import { test, vi } from "vitest";
 import { createFixtureRequest, fixtureEvaluationMain, loadFixtureManifest } from "../scripts/moderation-fixture-evaluate.mjs";
-import { fixtureOrigin } from "../scripts/moderation-generate-fixtures.mjs";
+import { fixtureOrigin, generateFixtures, generatorMain } from "../scripts/moderation-generate-fixtures.mjs";
+
+const { spawnSync } = vi.hoisted(() => ({ spawnSync: vi.fn() }));
+vi.mock("node:child_process", () => ({ spawnSync }));
 
 const bytes = Buffer.from([0xff, 0xd8, 0xff, 0xe0]);
 const url = `${fixtureOrigin}/asset/001.jpeg`;
@@ -49,7 +53,8 @@ async function withFixture(run: (root: string) => Promise<void>) {
 
 test("selected local fixtures are verified by hash and cannot fetch an unlisted URL", () =>
     withFixture(async (root) => {
-        const { fixtures } = await loadFixtureManifest(join(root, "manifest.json"));
+        const { fixtures, manifestSha256 } = await loadFixtureManifest(join(root, "manifest.json"));
+        assert.equal(manifestSha256, createHash("sha256").update(JSON.stringify(manifest())).digest("hex"));
         const counters = { requests: 0, bytes: 0 };
         const request = createFixtureRequest(fixtures, counters);
         assert.throws(() => request("https://example.org/private.jpeg", { method: "GET" }, () => {}), /Unmapped/);
@@ -67,6 +72,11 @@ test("selected local fixtures are verified by hash and cannot fetch an unlisted 
 test("modified bytes and escaping symlinks fail before any provider request", () =>
     withFixture(async (root) => {
         await writeFile(join(root, asset.file), Buffer.from("changed"));
+        await assert.rejects(loadFixtureManifest(join(root, "manifest.json")), /hash or size mismatch/);
+        // A sparse file past readFile's 2 GiB limit fails the size check after a bounded read.
+        await writeFile(join(root, asset.file), bytes);
+        const handle = await open(join(root, asset.file), "r+");
+        await handle.truncate(3 * 1024 ** 3).finally(() => handle.close());
         await assert.rejects(loadFixtureManifest(join(root, "manifest.json")), /hash or size mismatch/);
         const outside = await mkdtemp(join(tmpdir(), "moderation-fixture-outside-"));
         try {
@@ -132,3 +142,55 @@ test("live settings need the explicit gate and only the official direct Google p
             );
         }
     }));
+
+test("fixture generation needs complete artwork provenance and explicit option values before creating output", async () => {
+    const root = await mkdtemp(join(tmpdir(), "moderation-fixture-generate-"));
+    try {
+        const output = join(root, "out");
+        for (const artwork of [
+            { adultSource: "https://example.org/art" },
+            { adultLicense: "CC0" },
+            { adultImage: join(root, "art.png"), adultSource: "https://example.org/art" }
+        ])
+            await assert.rejects(generateFixtures(output, artwork), /requires its explicit local image, source URL and license/);
+        for (const args of [["--output", "--voice"], ["--output", "--voice", "Alex"], ["--voice"]])
+            await assert.rejects(generatorMain(args), /Unknown or missing fixture option/);
+        await assert.rejects(generatorMain(["--voice", "./--output"]), /explicit --output directory is required/);
+        assert.equal(existsSync(output), false);
+        assert.equal(spawnSync.mock.calls.length, 0);
+    } finally {
+        await rm(root, { recursive: true, force: true });
+    }
+});
+
+test("a failed fixture run removes only its own partial output and can be rerun", async () => {
+    const root = await mkdtemp(join(tmpdir(), "moderation-fixture-generate-"));
+    const output = join(root, "out");
+    let partialAssets: string[] = [];
+    const fakeTools = (failSale: boolean) => (binary: string, args: string[]) => {
+        if (binary === "say" && failSale && args.at(-1)?.startsWith("I am selling")) {
+            partialAssets = existsSync(output) ? readdirSync(output) : [];
+            return { status: 1, stdout: "" };
+        }
+        if (binary === "ffprobe") return { status: 0, stdout: JSON.stringify({ format: { duration: "2" } }) };
+        writeFileSync(binary === "say" ? args[args.indexOf("-o") + 1] : args.at(-1)!, "synthetic");
+        return { status: 0, stdout: "" };
+    };
+    try {
+        spawnSync.mockImplementation(fakeTools(true));
+        await assert.rejects(generateFixtures(output), /Fixture command failed: say/);
+        assert.deepEqual(partialAssets, ["001.mp3"]);
+        assert.equal(existsSync(output), false);
+
+        spawnSync.mockImplementation(fakeTools(false));
+        const result = await generateFixtures(output);
+        assert.equal(result.assets, 8);
+        assert.equal(JSON.parse(await readFile(join(output, "manifest.json"), "utf8")).assets.length, 8);
+        assert.equal((await readdir(output)).length, 9);
+        await assert.rejects(generateFixtures(output), { code: "EEXIST" });
+        assert.equal(existsSync(join(output, "manifest.json")), true);
+    } finally {
+        spawnSync.mockReset();
+        await rm(root, { recursive: true, force: true });
+    }
+});

@@ -1,6 +1,7 @@
 #!/usr/bin/env node
 import { createHash } from "node:crypto";
 import { EventEmitter } from "node:events";
+import { createReadStream } from "node:fs";
 import { readFile, realpath } from "node:fs/promises";
 import https from "node:https";
 import { syncBuiltinESMExports } from "node:module";
@@ -14,10 +15,13 @@ const endpoint = "https://generativelanguage.googleapis.com/v1beta/decisions";
 const hash = (bytes) => createHash("sha256").update(bytes).digest("hex");
 const filePattern = /^\d{3}\.(mp3|mp4|pdf|jpeg)$/;
 const mimeByExtension = { mp3: "audio/mpeg", mp4: "video/mp4", pdf: "application/pdf", jpeg: "image/jpeg" };
+const maxTotalBytes = 64 * 1024 * 1024;
 
 export async function loadFixtureManifest(path) {
     const root = await realpath(dirname(resolve(path)));
-    const manifest = JSON.parse(await readFile(path, "utf8"));
+    // Parse and hash the same bytes so a replaced manifest cannot pair with another digest.
+    const manifestBytes = await readFile(path);
+    const manifest = JSON.parse(manifestBytes.toString("utf8"));
     if (
         manifest.version !== 1 ||
         manifest.kind !== "moderation-synthetic-fixtures" ||
@@ -47,9 +51,13 @@ export async function loadFixtureManifest(path) {
             throw new Error("Invalid local fixture identity");
         const localPath = await realpath(join(root, asset.file));
         if (!localPath.startsWith(root + sep)) throw new Error("Fixture escapes the selected directory");
-        const bytes = await readFile(localPath);
+        // `end` is inclusive: read one byte past the declared size or remaining budget, so excess fails without buffering it.
+        const chunks = [];
+        for await (const chunk of createReadStream(localPath, { end: Math.min(asset.byteLength, maxTotalBytes - totalBytes) }))
+            chunks.push(chunk);
+        const bytes = Buffer.concat(chunks);
         totalBytes += bytes.length;
-        if (totalBytes > 64 * 1024 * 1024 || bytes.length !== asset.byteLength || hash(bytes) !== asset.sha256)
+        if (totalBytes > maxTotalBytes || bytes.length !== asset.byteLength || hash(bytes) !== asset.sha256)
             throw new Error("Local fixture hash or size mismatch");
         fixtures.set(asset.url, { bytes, mimeType: asset.mimeType });
     }
@@ -57,7 +65,7 @@ export async function loadFixtureManifest(path) {
         if (publication.gallery || (publication.link && !fixtures.has(publication.link)))
             throw new Error("Only exact selected local fixture links are accepted");
     }
-    return { manifest, fixtures, manifestSha256: hash(await readFile(path)) };
+    return { manifest, fixtures, manifestSha256: hash(manifestBytes) };
 }
 
 // Install only in this short-lived CLI process. The production loader still checks
