@@ -97,7 +97,7 @@ Production operators should keep the real moderation prompt in a private node-lo
 | `fallbackModel`              | none                                     | Secondary model used once when the primary model returns HTTP 429                                                                 |
 | `reasoningEffort`            | none                                     | Optional primary-model reasoning effort: `none`, `low`, `medium`, `high`, `xhigh`, or `max`                                       |
 | `triageApiUrl`               | `https://api.openai.com/v1/responses`    | Full endpoint URL for the optional first-pass triage model                                                                        |
-| `triageApiFormat`            | `responses`                              | Triage request/response format: `responses` or `chat-completions`                                                                 |
+| `triageApiFormat`            | `responses`                              | Triage request/response format: `responses`, `chat-completions`, or `google-decisions`                                            |
 | `triageApiKey`               | none                                     | Private triage-provider API key                                                                                                   |
 | `triageModel`                | none                                     | Optional first-pass model; setting it enables the two-stage cascade                                                               |
 | `triageReasoningEffort`      | none                                     | Optional triage-model reasoning effort: `none`, `low`, `medium`, `high`, `xhigh`, or `max`                                        |
@@ -163,7 +163,7 @@ After evaluating disagreements and cost on representative traffic, explicitly se
 
 Jev requests have a two-second deadline covering headers and body. The threshold is an experimental operating choice, not a guaranteed error rate. Start with shadow mode, adjudicate disagreements, and measure false approvals and escalation rates before enabling decisions. Pin a version while selecting a threshold; explicitly choosing `jev-latest` or `jev-preview` permits the provider alias to change versions. Jev mode, endpoint, model, and threshold participate in cache identity, so changing them cannot reuse a verdict under a different decision policy. Credentials never enter the cache.
 
-The [TypeSafe API](https://docs.typesafe.ai/api) receives the same normalized policy, user instructions, community context, and publication fields as the existing providers. Publication text remains untrusted data. Jev never receives fetched media; when `inspectMedia` is enabled, publications containing links instead use the Google media path described below.
+The [TypeSafe API](https://docs.typesafe.ai/api) receives the same normalized policy, user instructions, community context, and publication fields as the existing providers. Publication text remains untrusted data. Jev never receives fetched media; when `inspectMedia` is enabled, publications with links that clients show as media instead use the Google media path described below. Ordinary page links in post text stay on the text path, so Jev can still receive those publications.
 
 ### Provider usage and latency
 
