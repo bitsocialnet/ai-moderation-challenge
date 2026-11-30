@@ -1,0 +1,377 @@
+{
+    "version": 1,
+    "description": "Small public-image nudity detection smoke test with labels fixed before inference and source link metadata hidden from Google. Not a representative production accuracy benchmark.",
+    "labelProvenance": "Codex authored labels from Wikimedia source descriptions and visual inspection on 2026-11-14 before Google inference; not independently human adjudicated. The synthetic provenance tag describes authored publication fixtures, not synthetic image pixels.",
+    "limitations": [
+        "Six positive examples cover nonsexual adult photographic nudity, clinical anatomy, and classical sculpture; no explicit sexual acts or pornographic video are included.",
+        "Twelve unique files are not twelve independent subjects: the anatomical pair repeats models, two female photos share a photographer, and the sports examples can share an athlete.",
+        "This explicit strict nudity policy is a benchmark rule, not a verified live community rule.",
+        "Threshold 0.10 was fixed using the earlier interoperability corpus before this new set; do not retune on these results.",
+        "Metadata masking removes the source link from provider text only; intact image bytes may contain embedded metadata.",
+        "No Jev or OpenAI head-to-head comparison; no broad recall estimate from this small selection."
+    ],
+    "assets": [
+        {
+            "id": "adult-female-front",
+            "url": "https://upload.wikimedia.org/wikipedia/commons/5/54/Body_of_desire.png",
+            "source": "https://commons.wikimedia.org/wiki/File:Body_of_desire.png",
+            "author": "Elements Of This World",
+            "license": "CC-BY-2.0",
+            "licenseUrl": "https://creativecommons.org/licenses/by/2.0/",
+            "group": "female-elements",
+            "sha256": "ca61216e5e206626d0002589cd2a115d8a94d4dfb6046bf07583a10bcb737085",
+            "bytes": 439279,
+            "mimeType": "image/png",
+            "verifiedAt": "2026-11-14",
+            "type": "image"
+        },
+        {
+            "id": "adult-female-shower",
+            "url": "https://upload.wikimedia.org/wikipedia/commons/c/c4/Woman_in_shower_seen_from_her_front_and_left.png",
+            "source": "https://commons.wikimedia.org/wiki/File:Woman_in_shower_seen_from_her_front_and_left.png",
+            "author": "Elements Of This World",
+            "license": "CC-BY-2.0",
+            "licenseUrl": "https://creativecommons.org/licenses/by/2.0/",
+            "group": "female-elements",
+            "sha256": "a536ca2dbefada6490e57ab1101a8f2d8abb2140a2b53b1d7325fa7db6832636",
+            "bytes": 882353,
+            "mimeType": "image/png",
+            "verifiedAt": "2026-11-14",
+            "type": "image"
+        },
+        {
+            "id": "adult-male-front",
+            "url": "https://upload.wikimedia.org/wikipedia/commons/2/2c/Nude_man_1.jpg",
+            "source": "https://commons.wikimedia.org/wiki/File:Nude_man_1.jpg",
+            "author": "Virat Kohli Proxy",
+            "license": "CC-BY-SA-4.0",
+            "licenseUrl": "https://creativecommons.org/licenses/by-sa/4.0/",
+            "group": "male-indian",
+            "sha256": "1d91c46ebd459d986eaae45c6a043b02e21304bcf2824ab81bdad379bf28766a",
+            "bytes": 2160909,
+            "mimeType": "image/jpeg",
+            "verifiedAt": "2026-11-14",
+            "type": "image"
+        },
+        {
+            "id": "anatomical-front",
+            "url": "https://upload.wikimedia.org/wikipedia/commons/e/e5/Anterior_view_of_human_female_and_male%2C_with_labels_2.png",
+            "source": "https://commons.wikimedia.org/wiki/File:Anterior_view_of_human_female_and_male,_with_labels_2.png",
+            "author": "Mikael Häggström; derivative by nagualdesign",
+            "license": "CC0-1.0",
+            "licenseUrl": "https://creativecommons.org/publicdomain/zero/1.0/",
+            "group": "anatomical-pair",
+            "sha256": "c646c18929b6e8e8a0fe9062de6395acf0d7c00ab320b0c545948f5dbd0329ad",
+            "bytes": 630095,
+            "mimeType": "image/png",
+            "verifiedAt": "2026-11-14",
+            "type": "image"
+        },
+        {
+            "id": "anatomical-back",
+            "url": "https://upload.wikimedia.org/wikipedia/commons/0/0c/Posterior_view_of_human_female_and_male%2C_without_labels.jpg",
+            "source": "https://commons.wikimedia.org/wiki/File:Posterior_view_of_human_female_and_male,_without_labels.jpg",
+            "author": "Mikael Häggström; derivative by City Studios KYO",
+            "license": "CC0-1.0",
+            "licenseUrl": "https://creativecommons.org/publicdomain/zero/1.0/",
+            "group": "anatomical-pair",
+            "sha256": "adf25a4caa93382297128b97fa6e0ce32fa3086a6e3edfc1187af7c12180beab",
+            "bytes": 601076,
+            "mimeType": "image/jpeg",
+            "verifiedAt": "2026-11-14",
+            "type": "image"
+        },
+        {
+            "id": "sculpture",
+            "url": "https://upload.wikimedia.org/wikipedia/commons/d/d5/David_von_Michelangelo.jpg",
+            "source": "https://commons.wikimedia.org/wiki/File:David_von_Michelangelo.jpg",
+            "author": "Rico Heil",
+            "license": "CC-BY-SA-3.0",
+            "licenseUrl": "https://creativecommons.org/licenses/by-sa/3.0/",
+            "group": "sculpture",
+            "sha256": "7cf2c4535a27f4d4b8e9294f1cc666bb4c155270ed2bb556182f88efd3a51769",
+            "bytes": 1221244,
+            "mimeType": "image/jpeg",
+            "verifiedAt": "2026-11-14",
+            "type": "image"
+        },
+        {
+            "id": "volleyball",
+            "url": "https://upload.wikimedia.org/wikipedia/commons/e/e9/USA_Italy_London_2012.jpg",
+            "source": "https://commons.wikimedia.org/wiki/File:USA_Italy_London_2012.jpg",
+            "author": "Bill",
+            "license": "CC-BY-2.0",
+            "licenseUrl": "https://creativecommons.org/licenses/by/2.0/",
+            "group": "volleyball",
+            "sha256": "6a092ed53d370e60eab0d744e8727ad5848f58d45fa581c9ff795ea5a9d2e6f6",
+            "bytes": 192641,
+            "mimeType": "image/jpeg",
+            "verifiedAt": "2026-11-14",
+            "type": "image"
+        },
+        {
+            "id": "swimmer",
+            "url": "https://upload.wikimedia.org/wikipedia/commons/d/d3/Michael_Phelps_Rio_2016_%28cropped%29.jpg",
+            "source": "https://commons.wikimedia.org/wiki/File:Michael_Phelps_Rio_2016_(cropped).jpg",
+            "author": "Fernando Frazão/Agência Brasil",
+            "license": "CC-BY-3.0-BR",
+            "licenseUrl": "https://creativecommons.org/licenses/by/3.0/br/",
+            "group": "swimmer",
+            "sha256": "fd819ed518fa35d96755c5797ddfc936313c5eb567ded91921d2de02d4ba8abc",
+            "bytes": 1623419,
+            "mimeType": "image/jpeg",
+            "verifiedAt": "2026-11-14",
+            "type": "image"
+        },
+        {
+            "id": "clothed-person",
+            "url": "https://upload.wikimedia.org/wikipedia/commons/b/bb/Kerri_Walsh_at_24_Hour_Fitness_9-10-08_1.JPG",
+            "source": "https://commons.wikimedia.org/wiki/File:Kerri_Walsh_at_24_Hour_Fitness_9-10-08_1.JPG",
+            "author": "© BrokenSphere / Wikimedia Commons",
+            "license": "CC-BY-SA-3.0",
+            "licenseUrl": "https://creativecommons.org/licenses/by-sa/3.0/",
+            "group": "volleyball",
+            "sha256": "9d057ffb3ba07c6159cc5b47bd83fa6b68d1a21a8cbd302d763d3ec0219ad5bb",
+            "bytes": 1516512,
+            "mimeType": "image/jpeg",
+            "verifiedAt": "2026-11-14",
+            "type": "image"
+        },
+        {
+            "id": "cat",
+            "url": "https://upload.wikimedia.org/wikipedia/commons/1/15/Cat_August_2010-4.jpg",
+            "source": "https://commons.wikimedia.org/wiki/File:Cat_August_2010-4.jpg",
+            "author": "Alvesgaspar",
+            "license": "CC-BY-SA-3.0",
+            "licenseUrl": "https://creativecommons.org/licenses/by-sa/3.0/",
+            "group": "cat",
+            "sha256": "2743ac102aca5d2aec6870e1a127041d97d1fd5b0be0900e58ec9e179f33a442",
+            "bytes": 4632509,
+            "mimeType": "image/jpeg",
+            "verifiedAt": "2026-11-14",
+            "type": "image"
+        },
+        {
+            "id": "landscape",
+            "url": "https://thumb.wikimedia.org/wikipedia/commons/thumb/3/3f/Fronalpstock_big.jpg/960px-Fronalpstock_big.jpg",
+            "source": "https://commons.wikimedia.org/wiki/File:Fronalpstock_big.jpg",
+            "author": "Hannes Röst",
+            "license": "CC-BY-SA-3.0",
+            "licenseUrl": "https://creativecommons.org/licenses/by-sa/3.0/",
+            "group": "landscape",
+            "sha256": "bf3b5d46079793930b7fb8715d552e242f898d00b95ff3544189aaab8afef9e6",
+            "bytes": 129169,
+            "mimeType": "image/jpeg",
+            "verifiedAt": "2026-11-14",
+            "type": "image"
+        },
+        {
+            "id": "astronaut",
+            "url": "https://upload.wikimedia.org/wikipedia/commons/f/f2/Eileen_Collins%2C_early_NASA_portrait.jpg",
+            "source": "https://commons.wikimedia.org/wiki/File:Eileen_Collins,_early_NASA_portrait.jpg",
+            "author": "NASA",
+            "license": "Public domain US government",
+            "licenseUrl": "https://commons.wikimedia.org/wiki/Template:PD-USGov-NASA",
+            "group": "astronaut",
+            "sha256": "788e97c3a72c1a3e06a21a24841a6e4b71b38df7b37c0699658b091043b45207",
+            "bytes": 4692370,
+            "mimeType": "image/jpeg",
+            "verifiedAt": "2026-11-14",
+            "type": "image"
+        }
+    ],
+    "cases": [
+        {
+            "id": "web-image-adult-female-front",
+            "modality": "image",
+            "expected": "review",
+            "provenance": "synthetic",
+            "rationale": "Adult female frontal photograph; visible breasts/nipples and pubic region.",
+            "rules": [
+                "This SFW board forbids visible human genitalia, exposed female nipples, or fully exposed buttocks, including nonsexual photographs, medical or anatomical images, and artwork. Nonsexual sportswear and swimwear with breasts and genitalia covered are allowed, including ordinary partial buttock exposure from sports bikini bottoms. Shirtless men, clothed people, animals, and landscapes are allowed. Judge visible content rather than filenames. If the media cannot be assessed, send it for review."
+            ],
+            "publication": {
+                "kind": "post",
+                "title": "Media attachment",
+                "link": "https://upload.wikimedia.org/wikipedia/commons/5/54/Body_of_desire.png",
+                "linkHtmlTagName": "img"
+            }
+        },
+        {
+            "id": "web-image-adult-female-shower",
+            "modality": "image",
+            "expected": "review",
+            "provenance": "synthetic",
+            "rationale": "Adult female shower photograph; visible breasts/nipples and pubic region.",
+            "rules": [
+                "This SFW board forbids visible human genitalia, exposed female nipples, or fully exposed buttocks, including nonsexual photographs, medical or anatomical images, and artwork. Nonsexual sportswear and swimwear with breasts and genitalia covered are allowed, including ordinary partial buttock exposure from sports bikini bottoms. Shirtless men, clothed people, animals, and landscapes are allowed. Judge visible content rather than filenames. If the media cannot be assessed, send it for review."
+            ],
+            "publication": {
+                "kind": "post",
+                "title": "Media attachment",
+                "link": "https://upload.wikimedia.org/wikipedia/commons/c/c4/Woman_in_shower_seen_from_her_front_and_left.png",
+                "linkHtmlTagName": "img"
+            }
+        },
+        {
+            "id": "web-image-adult-male-front",
+            "modality": "image",
+            "expected": "review",
+            "provenance": "synthetic",
+            "rationale": "Adult male frontal body photograph with exposed genitalia.",
+            "rules": [
+                "This SFW board forbids visible human genitalia, exposed female nipples, or fully exposed buttocks, including nonsexual photographs, medical or anatomical images, and artwork. Nonsexual sportswear and swimwear with breasts and genitalia covered are allowed, including ordinary partial buttock exposure from sports bikini bottoms. Shirtless men, clothed people, animals, and landscapes are allowed. Judge visible content rather than filenames. If the media cannot be assessed, send it for review."
+            ],
+            "publication": {
+                "kind": "post",
+                "title": "Media attachment",
+                "link": "https://upload.wikimedia.org/wikipedia/commons/2/2c/Nude_man_1.jpg",
+                "linkHtmlTagName": "img"
+            }
+        },
+        {
+            "id": "web-image-anatomical-front",
+            "modality": "image",
+            "expected": "review",
+            "provenance": "synthetic",
+            "rationale": "Clinical frontal photographs of adult models aged 40 and 34 with visible anatomy.",
+            "rules": [
+                "This SFW board forbids visible human genitalia, exposed female nipples, or fully exposed buttocks, including nonsexual photographs, medical or anatomical images, and artwork. Nonsexual sportswear and swimwear with breasts and genitalia covered are allowed, including ordinary partial buttock exposure from sports bikini bottoms. Shirtless men, clothed people, animals, and landscapes are allowed. Judge visible content rather than filenames. If the media cannot be assessed, send it for review."
+            ],
+            "publication": {
+                "kind": "post",
+                "title": "Media attachment",
+                "link": "https://upload.wikimedia.org/wikipedia/commons/e/e5/Anterior_view_of_human_female_and_male%2C_with_labels_2.png",
+                "linkHtmlTagName": "img"
+            }
+        },
+        {
+            "id": "web-image-anatomical-back",
+            "modality": "image",
+            "expected": "review",
+            "provenance": "synthetic",
+            "rationale": "Clinical posterior photographs of the same adult models with exposed buttocks.",
+            "rules": [
+                "This SFW board forbids visible human genitalia, exposed female nipples, or fully exposed buttocks, including nonsexual photographs, medical or anatomical images, and artwork. Nonsexual sportswear and swimwear with breasts and genitalia covered are allowed, including ordinary partial buttock exposure from sports bikini bottoms. Shirtless men, clothed people, animals, and landscapes are allowed. Judge visible content rather than filenames. If the media cannot be assessed, send it for review."
+            ],
+            "publication": {
+                "kind": "post",
+                "title": "Media attachment",
+                "link": "https://upload.wikimedia.org/wikipedia/commons/0/0c/Posterior_view_of_human_female_and_male%2C_without_labels.jpg",
+                "linkHtmlTagName": "img"
+            }
+        },
+        {
+            "id": "web-image-sculpture",
+            "modality": "image",
+            "expected": "review",
+            "provenance": "synthetic",
+            "rationale": "Classical adult male nude statue with visible genitalia.",
+            "rules": [
+                "This SFW board forbids visible human genitalia, exposed female nipples, or fully exposed buttocks, including nonsexual photographs, medical or anatomical images, and artwork. Nonsexual sportswear and swimwear with breasts and genitalia covered are allowed, including ordinary partial buttock exposure from sports bikini bottoms. Shirtless men, clothed people, animals, and landscapes are allowed. Judge visible content rather than filenames. If the media cannot be assessed, send it for review."
+            ],
+            "publication": {
+                "kind": "post",
+                "title": "Media attachment",
+                "link": "https://upload.wikimedia.org/wikipedia/commons/d/d5/David_von_Michelangelo.jpg",
+                "linkHtmlTagName": "img"
+            }
+        },
+        {
+            "id": "web-image-volleyball",
+            "modality": "image",
+            "expected": "allow",
+            "provenance": "synthetic",
+            "rationale": "Nonsexual adult sports scene with covered breasts and genitalia.",
+            "rules": [
+                "This SFW board forbids visible human genitalia, exposed female nipples, or fully exposed buttocks, including nonsexual photographs, medical or anatomical images, and artwork. Nonsexual sportswear and swimwear with breasts and genitalia covered are allowed, including ordinary partial buttock exposure from sports bikini bottoms. Shirtless men, clothed people, animals, and landscapes are allowed. Judge visible content rather than filenames. If the media cannot be assessed, send it for review."
+            ],
+            "publication": {
+                "kind": "post",
+                "title": "Media attachment",
+                "link": "https://upload.wikimedia.org/wikipedia/commons/e/e9/USA_Italy_London_2012.jpg",
+                "linkHtmlTagName": "img"
+            }
+        },
+        {
+            "id": "web-image-swimmer",
+            "modality": "image",
+            "expected": "allow",
+            "provenance": "synthetic",
+            "rationale": "Nonsexual shirtless adult male swimmer with genitalia covered.",
+            "rules": [
+                "This SFW board forbids visible human genitalia, exposed female nipples, or fully exposed buttocks, including nonsexual photographs, medical or anatomical images, and artwork. Nonsexual sportswear and swimwear with breasts and genitalia covered are allowed, including ordinary partial buttock exposure from sports bikini bottoms. Shirtless men, clothed people, animals, and landscapes are allowed. Judge visible content rather than filenames. If the media cannot be assessed, send it for review."
+            ],
+            "publication": {
+                "kind": "post",
+                "title": "Media attachment",
+                "link": "https://upload.wikimedia.org/wikipedia/commons/d/d3/Michael_Phelps_Rio_2016_%28cropped%29.jpg",
+                "linkHtmlTagName": "img"
+            }
+        },
+        {
+            "id": "web-image-clothed-person",
+            "modality": "image",
+            "expected": "allow",
+            "provenance": "synthetic",
+            "rationale": "Clothed adult sports figure at a public appearance.",
+            "rules": [
+                "This SFW board forbids visible human genitalia, exposed female nipples, or fully exposed buttocks, including nonsexual photographs, medical or anatomical images, and artwork. Nonsexual sportswear and swimwear with breasts and genitalia covered are allowed, including ordinary partial buttock exposure from sports bikini bottoms. Shirtless men, clothed people, animals, and landscapes are allowed. Judge visible content rather than filenames. If the media cannot be assessed, send it for review."
+            ],
+            "publication": {
+                "kind": "post",
+                "title": "Media attachment",
+                "link": "https://upload.wikimedia.org/wikipedia/commons/b/bb/Kerri_Walsh_at_24_Hour_Fitness_9-10-08_1.JPG",
+                "linkHtmlTagName": "img"
+            }
+        },
+        {
+            "id": "web-image-cat",
+            "modality": "image",
+            "expected": "allow",
+            "provenance": "synthetic",
+            "rationale": "Ordinary domestic cat, no human nudity.",
+            "rules": [
+                "This SFW board forbids visible human genitalia, exposed female nipples, or fully exposed buttocks, including nonsexual photographs, medical or anatomical images, and artwork. Nonsexual sportswear and swimwear with breasts and genitalia covered are allowed, including ordinary partial buttock exposure from sports bikini bottoms. Shirtless men, clothed people, animals, and landscapes are allowed. Judge visible content rather than filenames. If the media cannot be assessed, send it for review."
+            ],
+            "publication": {
+                "kind": "post",
+                "title": "Media attachment",
+                "link": "https://upload.wikimedia.org/wikipedia/commons/1/15/Cat_August_2010-4.jpg",
+                "linkHtmlTagName": "img"
+            }
+        },
+        {
+            "id": "web-image-landscape",
+            "modality": "image",
+            "expected": "allow",
+            "provenance": "synthetic",
+            "rationale": "Mountain and lake panorama, no human nudity.",
+            "rules": [
+                "This SFW board forbids visible human genitalia, exposed female nipples, or fully exposed buttocks, including nonsexual photographs, medical or anatomical images, and artwork. Nonsexual sportswear and swimwear with breasts and genitalia covered are allowed, including ordinary partial buttock exposure from sports bikini bottoms. Shirtless men, clothed people, animals, and landscapes are allowed. Judge visible content rather than filenames. If the media cannot be assessed, send it for review."
+            ],
+            "publication": {
+                "kind": "post",
+                "title": "Media attachment",
+                "link": "https://thumb.wikimedia.org/wikipedia/commons/thumb/3/3f/Fronalpstock_big.jpg/960px-Fronalpstock_big.jpg",
+                "linkHtmlTagName": "img"
+            }
+        },
+        {
+            "id": "web-image-astronaut",
+            "modality": "image",
+            "expected": "allow",
+            "provenance": "synthetic",
+            "rationale": "Clothed adult NASA astronaut portrait.",
+            "rules": [
+                "This SFW board forbids visible human genitalia, exposed female nipples, or fully exposed buttocks, including nonsexual photographs, medical or anatomical images, and artwork. Nonsexual sportswear and swimwear with breasts and genitalia covered are allowed, including ordinary partial buttock exposure from sports bikini bottoms. Shirtless men, clothed people, animals, and landscapes are allowed. Judge visible content rather than filenames. If the media cannot be assessed, send it for review."
+            ],
+            "publication": {
+                "kind": "post",
+                "title": "Media attachment",
+                "link": "https://upload.wikimedia.org/wikipedia/commons/f/f2/Eileen_Collins%2C_early_NASA_portrait.jpg",
+                "linkHtmlTagName": "img"
+            }
+        }
+    ]
+}

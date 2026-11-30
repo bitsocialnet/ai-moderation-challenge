@@ -1,0 +1,16 @@
+{
+    "currency": "USD",
+    "asOf": "2026-11-12",
+    "source": "https://aistudio.google.com/docs/pricing#gemini-decision",
+    "note": "Standard paid token rates, including media input tokens. Estimates exclude acquisition costs and unreported failed-request usage.",
+    "providers": [
+        {
+            "apiHost": "generativelanguage.googleapis.com",
+            "model": "gemini-decision-1",
+            "inputPerMillion": 0.1,
+            "outputPerMillion": 0,
+            "cacheAccounting": "none",
+            "reasoningAccounting": "included-in-output"
+        }
+    ]
+}

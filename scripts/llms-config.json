@@ -1,6 +1,6 @@
 {
     "title": "Bitsocial AI Moderation Challenge",
-    "summary": "Bitsocial AI Moderation Challenge evaluates Bitsocial comment content against community rules through an OpenAI-compatible model endpoint.",
+    "summary": "Bitsocial AI Moderation Challenge evaluates publications against community rules through OpenAI-compatible providers or Google Decisions, with opt-in direct-media inspection.",
     "repoUrl": "https://github.com/bitsocialnet/ai-moderation-challenge",
     "llmsUrl": "https://github.com/bitsocialnet/ai-moderation-challenge/blob/master/llms.txt",
     "llmsFullUrl": "https://github.com/bitsocialnet/ai-moderation-challenge/blob/master/llms-full.txt",

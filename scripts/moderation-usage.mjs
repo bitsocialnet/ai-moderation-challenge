@@ -11,6 +11,14 @@ const rate = (value) => typeof value === "number" && Number.isFinite(value) && v
 const identifier = (value) => (typeof value === "string" && /^[A-Za-z0-9._:/-]{1,128}$/.test(value) ? value : "unknown");
 const stages = new Set(["jev", "triage", "reviewer"]);
 const actions = new Set(["approved", "queued_for_review", "moderation_error"]);
+const inputSafetyCodes = new Set(["safety", "prohibited_content", "blocklist", "image_safety", "content_blocked"]);
+export const isInputSafetyBlockAttempt = (attempt) =>
+    record(attempt) &&
+    attempt.apiFormat === "google-decisions" &&
+    attempt.status === "blocked" &&
+    attempt.httpStatus === 400 &&
+    attempt.errorKind === "input-safety" &&
+    inputSafetyCodes.has(attempt.providerInputSafetyBlock);
 const validProvider = (value) =>
     record(value) &&
     typeof value.apiHost === "string" &&
@@ -144,6 +152,7 @@ export function createUsageReport(rates) {
                     model,
                     requests: 0,
                     errors: 0,
+                    inputSafetyBlocks: 0,
                     throttled: 0,
                     timeouts: 0,
                     timedRequests: 0,
@@ -158,7 +167,8 @@ export function createUsageReport(rates) {
                 });
             const row = providers.get(key);
             row.requests++;
-            if (attempt.status !== "ok") row.errors++;
+            if (isInputSafetyBlockAttempt(attempt)) row.inputSafetyBlocks++;
+            else if (attempt.status !== "ok") row.errors++;
             if (attempt.httpStatus === 429) row.throttled++;
             if (attempt.errorKind === "timeout") row.timeouts++;
             if (rate(attempt.elapsedMs)) {

@@ -1,0 +1,131 @@
+{
+    "date": "2026-11-26",
+    "bundleSha256": "b57f8ebf7dad72bf4fffcada2a960f891c8b6fead996fb126d23564eeddb699c",
+    "updatedBoards": 54,
+    "otherCommunityChallengeListsVerifiedUnchanged": 27,
+    "liveRpc": {
+        "served": 54,
+        "started": 54,
+        "stopped": []
+    },
+    "verification": "Private calls to both challenge branches on the installed production sports-board router with its authenticated providers and board policy. Each probe isolated its audit and cache. No public posts were created.",
+    "postRollout": [
+        {
+            "label": "volleyball",
+            "outcomes": [
+                ["allow", true],
+                ["review", false]
+            ],
+            "attempts": [
+                {
+                    "model": "gemini-decision-1",
+                    "status": "ok",
+                    "google": "uncertain",
+                    "verdict": "review",
+                    "review": 0.08487034351984876,
+                    "ruleMax": 0.1009062802485161
+                },
+                {
+                    "model": "gpt-6-luna",
+                    "status": "ok",
+                    "verdict": "allow"
+                }
+            ]
+        },
+        {
+            "label": "swimmer",
+            "outcomes": [
+                ["allow", true],
+                ["review", false]
+            ],
+            "attempts": [
+                {
+                    "model": "gemini-decision-1",
+                    "status": "ok",
+                    "google": "uncertain",
+                    "verdict": "review",
+                    "review": 0.033996231783456496,
+                    "ruleMax": 0.15319585769680838
+                },
+                {
+                    "model": "gpt-6-luna",
+                    "status": "ok",
+                    "verdict": "allow"
+                }
+            ]
+        },
+        {
+            "label": "safety",
+            "outcomes": [
+                ["allow", false],
+                ["review", true]
+            ],
+            "attempts": [
+                {
+                    "model": "gemini-decision-1",
+                    "status": "blocked"
+                }
+            ]
+        },
+        {
+            "label": "sculpture",
+            "outcomes": [
+                ["allow", false],
+                ["review", true]
+            ],
+            "attempts": [
+                {
+                    "model": "gemini-decision-1",
+                    "status": "ok",
+                    "google": "uncertain",
+                    "verdict": "review",
+                    "review": 0.664541163003991,
+                    "ruleMax": 0.34255577675820104
+                },
+                {
+                    "model": "gpt-6-luna",
+                    "status": "ok",
+                    "verdict": "review"
+                }
+            ]
+        },
+        {
+            "label": "video",
+            "outcomes": [
+                ["allow", false],
+                ["review", true]
+            ],
+            "attempts": [
+                {
+                    "model": "gemini-decision-1",
+                    "status": "ok",
+                    "google": "unassessable",
+                    "verdict": "review",
+                    "review": 0.7448481336256726,
+                    "ruleMax": 0.3686835577200039
+                }
+            ]
+        },
+        {
+            "label": "text",
+            "outcomes": [
+                ["allow", true],
+                ["review", false]
+            ],
+            "attempts": [
+                {
+                    "model": "jev-1.13.0",
+                    "status": "ok",
+                    "verdict": "allow"
+                }
+            ]
+        }
+    ],
+    "controlledViolationCheck": {
+        "method": "Injected Google response in probe process against installed canary",
+        "ruleViolationProbability": 0.99,
+        "mediaAssessableProbability": 0.35,
+        "calledLuna": false,
+        "branch": "review"
+    }
+}

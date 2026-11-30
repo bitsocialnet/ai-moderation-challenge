@@ -20,6 +20,17 @@ export const getProviderUsage = (data: unknown): ProviderUsage | undefined => {
         const usage = asRecord(ownValue(asRecord(data), "usage"));
         if (!usage) return undefined;
 
+        if (Object.hasOwn(usage, "total_input_tokens") || Object.hasOwn(usage, "total_output_tokens")) {
+            const inputTokens = tokenCount(usage.total_input_tokens);
+            const outputTokens = tokenCount(usage.total_output_tokens);
+            return inputTokens === undefined && outputTokens === undefined
+                ? undefined
+                : {
+                      ...(inputTokens === undefined ? {} : { inputTokens, cachedInputTokens: 0, cacheWriteInputTokens: 0 }),
+                      ...(outputTokens === undefined ? {} : { outputTokens, reasoningTokens: 0 })
+                  };
+        }
+
         // Select one API shape so malformed or mixed telemetry cannot combine unrelated counts.
         const isResponses = ["input_tokens", "output_tokens", "input_tokens_details", "output_tokens_details"].some((key) =>
             Object.hasOwn(usage, key)

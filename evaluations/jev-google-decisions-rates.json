@@ -1,0 +1,27 @@
+{
+    "currency": "USD",
+    "asOf": "2026-11-19",
+    "source": [
+        "https://aistudio.google.com/docs/pricing#gemini-decision",
+        "https://help.typesafe.ai/articles/5187202169-how-much-does-jev-cost"
+    ],
+    "note": "Standard paid token rates, including media input tokens. Estimates exclude acquisition costs and unreported failed-request usage.",
+    "providers": [
+        {
+            "apiHost": "generativelanguage.googleapis.com",
+            "model": "gemini-decision-1",
+            "inputPerMillion": 0.1,
+            "outputPerMillion": 0,
+            "cacheAccounting": "none",
+            "reasoningAccounting": "included-in-output"
+        },
+        {
+            "apiHost": "api.typesafe.ai",
+            "model": "jev-1.13.0",
+            "inputPerMillion": 0.042,
+            "outputPerMillion": 0,
+            "cacheAccounting": "none",
+            "reasoningAccounting": "included-in-output"
+        }
+    ]
+}
