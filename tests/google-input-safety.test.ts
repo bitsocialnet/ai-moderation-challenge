@@ -177,7 +177,7 @@ describe("Google input safety blocks", () => {
     });
 
     it("reports real and memory-reused input safety holds separately from outages and classification", async () => {
-        const factory = withChallengeFixture((await import("../src/index.js")).default);
+        const { default: factory } = await import("../src/index.js");
         const report = await liveEvaluation(
             {
                 version: 1,
