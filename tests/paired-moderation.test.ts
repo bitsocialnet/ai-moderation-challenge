@@ -3,6 +3,8 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { getChallengeVerification } from "../node_modules/@pkcprotocol/pkc-js/dist/node/runtime/node/community/challenges/index.js";
 import factory from "../src/index.js";
 
+const runtimeLog = Object.assign(vi.fn(), { child: () => runtimeLog, error: vi.fn(), trace: vi.fn(), warn: vi.fn() });
+
 const { loadMedia } = vi.hoisted(() => ({ loadMedia: vi.fn() }));
 vi.mock("../src/media.js", () => ({ loadMedia, DEFAULT_MEDIA_MAX_BYTES: 15 * 1024 * 1024 }));
 
@@ -17,6 +19,7 @@ const options = {
 const name = "@bitsocial/ai-moderation-challenge";
 const community = {
     address: "test.example",
+    _log: runtimeLog,
     rules: ["Hold a red image for review."],
     settings: {
         challenges: [
@@ -106,15 +109,15 @@ describe("PKC paired moderation branches", () => {
 
     it("keeps separate provider configurations independent even on the same PKC request", async () => {
         loadMedia.mockResolvedValue(asset("separate profiles"));
-        const challenge = factory({});
         const request = { comment: publication };
         const invoke = (branch: string, prompt: string) =>
-            challenge.getChallenge({
+            factory({
+                challengeSettings: { name, options: { ...options, branch, prompt }, pendingApproval: branch === "review" }
+            }).getChallenge({
                 challengeIndex: 0,
                 community,
-                challengeRequestMessage: request,
-                challengeSettings: { options: { ...options, branch, prompt }, pendingApproval: branch === "review" }
-            } as unknown as Parameters<typeof challenge.getChallenge>[0]);
+                challengeRequestMessage: request
+            } as unknown as Parameters<ReturnType<typeof factory>["getChallenge"]>[0]);
 
         await invoke("allow", "First policy");
         await invoke("review", "Different policy");

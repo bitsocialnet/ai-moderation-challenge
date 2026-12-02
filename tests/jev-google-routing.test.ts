@@ -5,6 +5,7 @@ import { join } from "node:path";
 import type { GetChallengeArgs } from "@pkcprotocol/pkc-js/dist/node/community/types.js";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { validateProfile } from "../scripts/moderation-evaluate.mjs";
+import { withChallengeFixture } from "./challenge-fixture.js";
 
 const { loadMedia } = vi.hoisted(() => ({ loadMedia: vi.fn() }));
 vi.mock("../src/media.js", () => ({ loadMedia, DEFAULT_MEDIA_MAX_BYTES: 15 * 1024 * 1024 }));
@@ -90,7 +91,7 @@ const run = async ({
     branch?: "allow" | "review";
     edit?: boolean;
 } = {}) => {
-    const factory = (await import("../src/index.js")).default;
+    const factory = withChallengeFixture((await import("../src/index.js")).default);
     return factory({}).getChallenge({
         challengeSettings: {
             pendingApproval: branch === "review",

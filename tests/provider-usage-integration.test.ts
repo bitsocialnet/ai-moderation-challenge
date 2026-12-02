@@ -5,6 +5,7 @@ import type { CommunityChallengeSetting } from "@pkcprotocol/pkc-js/dist/node/co
 import type { DecryptedChallengeRequestMessageTypeWithCommunityAuthor } from "@pkcprotocol/pkc-js/dist/node/pubsub-messages/types.js";
 import type { LocalCommunity } from "@pkcprotocol/pkc-js/dist/node/runtime/node/community/local-community.js";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { withChallengeFixture } from "./challenge-fixture.js";
 
 const { loggerMock } = vi.hoisted(() => ({ loggerMock: Object.assign(vi.fn(), { error: vi.fn(), trace: vi.fn() }) }));
 vi.mock("@pkcprotocol/pkc-logger", () => ({ default: () => loggerMock }));
@@ -72,7 +73,7 @@ const settings = (auditLogPath: string, overrides: Record<string, unknown> = {})
         }
     }) as CommunityChallengeSetting;
 const challenge = async () => {
-    const { default: factory } = await import("../src/index.js");
+    const factory = withChallengeFixture((await import("../src/index.js")).default);
     return factory({} as CommunityChallengeSetting);
 };
 const readAudit = async (path: string) =>

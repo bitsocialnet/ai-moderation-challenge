@@ -3,6 +3,7 @@ import { readFile, writeFile } from "node:fs/promises";
 import { describe, expect, it, vi } from "vitest";
 import { createUsageReport, estimateCost, validateRates } from "../scripts/moderation-usage.mjs";
 import { comparePredictions, evaluationMain, liveEvaluation, validateCorpus, validateProfile } from "../scripts/moderation-evaluate.mjs";
+import { withChallengeFixture } from "./challenge-fixture.js";
 
 const { loadMedia } = vi.hoisted(() => ({ loadMedia: vi.fn() }));
 vi.mock("../src/media.js", () => ({ loadMedia, DEFAULT_MEDIA_MAX_BYTES: 15 * 1024 * 1024 }));
@@ -65,7 +66,7 @@ const inlineAsset = {
 const runMediaEvaluation = async (settings: { blindMediaMetadata?: boolean; maxRequestBytes?: number } = {}) => {
     vi.resetModules();
     loadMedia.mockReset().mockResolvedValue(inlineAsset);
-    const { default: factory } = await import("../src/index.js");
+    const factory = withChallengeFixture((await import("../src/index.js")).default);
     const fetch = vi.fn(async (_url: string, _init: RequestInit) =>
         Response.json({
             answers: {

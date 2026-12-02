@@ -44,16 +44,24 @@ function googleSettings(settings) {
 
 export default function factory(args) {
     const text = incumbentFactory(args);
-    const media = googleFactory(args);
+    const textSettings = args.challengeSettings;
+    const makeMedia = () => {
+        const challengeSettings = googleSettings(textSettings);
+        return { challengeSettings, file: googleFactory({ ...args, challengeSettings }) };
+    };
+
+    // Pass the entry to both factories and to the hooks of packages still on the older contract.
     return {
         ...text,
         validateChallengeSettings(input) {
-            text.validateChallengeSettings?.(input);
-            media.validateChallengeSettings({ ...input, challengeSettings: googleSettings(input.challengeSettings) });
+            text.validateChallengeSettings?.({ ...input, challengeSettings: textSettings });
+            const { file, challengeSettings } = makeMedia();
+            file.validateChallengeSettings({ ...input, challengeSettings });
         },
         getChallenge(input) {
-            if (!hasMedia(input.challengeRequestMessage)) return text.getChallenge(input);
-            return media.getChallenge({ ...input, challengeSettings: googleSettings(input.challengeSettings) });
+            if (!hasMedia(input.challengeRequestMessage)) return text.getChallenge({ ...input, challengeSettings: textSettings });
+            const { file, challengeSettings } = makeMedia();
+            return file.getChallenge({ ...input, challengeSettings });
         }
     };
 }

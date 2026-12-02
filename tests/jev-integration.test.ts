@@ -5,7 +5,10 @@ import type { CommunityChallengeSetting } from "@pkcprotocol/pkc-js/dist/node/co
 import type { DecryptedChallengeRequestMessageTypeWithCommunityAuthor } from "@pkcprotocol/pkc-js/dist/node/pubsub-messages/types.js";
 import type { LocalCommunity } from "@pkcprotocol/pkc-js/dist/node/runtime/node/community/local-community.js";
 import { afterEach, describe, expect, it, vi } from "vitest";
-import ChallengeFileFactory from "../src/index.js";
+import createChallenge from "../src/index.js";
+import { withChallengeFixture } from "./challenge-fixture.js";
+
+const ChallengeFileFactory = withChallengeFixture(createChallenge);
 
 vi.mock("@pkcprotocol/pkc-logger", () => ({ default: () => Object.assign(vi.fn(), { error: vi.fn(), trace: vi.fn() }) }));
 

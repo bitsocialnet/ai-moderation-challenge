@@ -5,6 +5,7 @@ import { join } from "node:path";
 import type { GetChallengeArgs } from "@pkcprotocol/pkc-js/dist/node/community/types.js";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { comparePredictions, liveEvaluation } from "../scripts/moderation-evaluate.mjs";
+import { withChallengeFixture } from "./challenge-fixture.js";
 
 const { loadMedia, logger } = vi.hoisted(() => ({
     loadMedia: vi.fn(),
@@ -47,7 +48,7 @@ const run = async (
         edit?: boolean;
     }
 ) => {
-    const { default: factory } = await import("../src/index.js");
+    const factory = withChallengeFixture((await import("../src/index.js")).default);
     return factory({}).getChallenge({
         challengeSettings: {
             pendingApproval: branch === "review",
@@ -176,7 +177,7 @@ describe("Google input safety blocks", () => {
     });
 
     it("reports real and memory-reused input safety holds separately from outages and classification", async () => {
-        const { default: factory } = await import("../src/index.js");
+        const factory = withChallengeFixture((await import("../src/index.js")).default);
         const report = await liveEvaluation(
             {
                 version: 1,
