@@ -251,8 +251,8 @@ describe("repeatable moderation evaluation", () => {
             {
                 maxRequests: 1,
                 maxRequestBytes: 128_000_000,
-                factory: () => ({
-                    getChallenge: async ({ challengeSettings }) => {
+                factory: ({ challengeSettings }) => ({
+                    getChallenge: async () => {
                         await writeFile(
                             challengeSettings.options.auditLogPath,
                             JSON.stringify({
@@ -324,8 +324,8 @@ describe("repeatable moderation evaluation", () => {
             {
                 maxRequests: 10,
                 maxRequestBytes: 100,
-                factory: () => ({
-                    getChallenge: async ({ challengeSettings }) => {
+                factory: ({ challengeSettings }) => ({
+                    getChallenge: async () => {
                         const { action, attempts } = observations[calls++];
                         if (action)
                             await writeFile(
@@ -413,8 +413,8 @@ describe("repeatable moderation evaluation", () => {
             {
                 maxRequests: 2,
                 maxRequestBytes: 100,
-                factory: () => ({
-                    getChallenge: async ({ challengeSettings }) => {
+                factory: ({ challengeSettings }) => ({
+                    getChallenge: async () => {
                         if (calls++ === 0)
                             await writeFile(
                                 challengeSettings.options.auditLogPath,
@@ -455,8 +455,8 @@ describe("repeatable moderation evaluation", () => {
             {
                 maxRequests: 3,
                 maxRequestBytes: 100,
-                factory: () => ({
-                    getChallenge: async ({ challengeSettings }) => {
+                factory: ({ challengeSettings }) => ({
+                    getChallenge: async () => {
                         if (calls++ === 0)
                             await writeFile(
                                 challengeSettings.options.auditLogPath,
@@ -490,8 +490,8 @@ describe("repeatable moderation evaluation", () => {
                 maxRequests: 1,
                 maxRequestBytes: 20,
                 fetchImpl: fetch,
-                factory: () => ({
-                    getChallenge: async ({ challengeSettings }: { challengeSettings: { options: { auditLogPath: string } } }) => {
+                factory: ({ challengeSettings }: { challengeSettings: { options: { auditLogPath: string } } }) => ({
+                    getChallenge: async () => {
                         path = challengeSettings.options.auditLogPath;
                         await globalThis.fetch("https://provider.example", { body: "x", method: "POST" });
                         await expect(globalThis.fetch("https://provider.example", { body: "x", method: "POST" })).rejects.toThrow("budget");
@@ -526,8 +526,8 @@ describe("repeatable moderation evaluation", () => {
                 maxRequests: 2,
                 maxRequestBytes: 100,
                 rates,
-                factory: () => ({
-                    getChallenge: async ({ challengeSettings }) => {
+                factory: ({ challengeSettings }) => ({
+                    getChallenge: async () => {
                         if (calls++ === 0)
                             await writeFile(
                                 challengeSettings.options.auditLogPath,

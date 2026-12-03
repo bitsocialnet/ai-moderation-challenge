@@ -5,7 +5,10 @@ import type { CommunityChallengeSetting } from "@pkcprotocol/pkc-js/dist/node/co
 import type { DecryptedChallengeRequestMessageTypeWithCommunityAuthor } from "@pkcprotocol/pkc-js/dist/node/pubsub-messages/types.js";
 import type { LocalCommunity } from "@pkcprotocol/pkc-js/dist/node/runtime/node/community/local-community.js";
 import { afterEach, describe, expect, it, vi } from "vitest";
-import ChallengeFileFactory from "../src/index.js";
+import createChallenge from "../src/index.js";
+import { withChallengeFixture } from "./challenge-fixture.js";
+
+const ChallengeFileFactory = withChallengeFixture(createChallenge);
 
 const { loggerMock } = vi.hoisted(() => ({
     loggerMock: Object.assign(vi.fn(), { error: vi.fn(), trace: vi.fn() })
@@ -1068,7 +1071,7 @@ describe("Bitsocial AI moderation challenge package", () => {
             vi.resetModules();
             const freshFetchMock = vi.fn().mockRejectedValue(new Error("should not call provider"));
             vi.stubGlobal("fetch", freshFetchMock);
-            const { default: FreshChallengeFileFactory } = await import("../src/index.js");
+            const FreshChallengeFileFactory = withChallengeFixture((await import("../src/index.js")).default);
             const freshChallengeFile = FreshChallengeFileFactory({} as CommunityChallengeSetting);
             await freshChallengeFile.getChallenge({
                 challengeSettings: settings(options),
@@ -2077,7 +2080,7 @@ describe("Bitsocial AI moderation challenge package", () => {
             vi.resetModules();
             const freshFetchMock = vi.fn().mockRejectedValue(new Error("should not call provider"));
             vi.stubGlobal("fetch", freshFetchMock);
-            const { default: FreshChallengeFileFactory } = await import("../src/index.js");
+            const FreshChallengeFileFactory = withChallengeFixture((await import("../src/index.js")).default);
             const freshChallengeFile = FreshChallengeFileFactory({} as CommunityChallengeSetting);
 
             const secondResult = await freshChallengeFile.getChallenge({
@@ -2435,7 +2438,7 @@ describe("Bitsocial AI moderation challenge package", () => {
             vi.resetModules();
             const freshFetchMock = vi.fn().mockRejectedValue(new Error("should not call provider"));
             vi.stubGlobal("fetch", freshFetchMock);
-            const { default: FreshChallengeFileFactory } = await import("../src/index.js");
+            const FreshChallengeFileFactory = withChallengeFixture((await import("../src/index.js")).default);
             const freshChallengeFile = FreshChallengeFileFactory({} as CommunityChallengeSetting);
             const cachedResult = await freshChallengeFile.getChallenge({
                 challengeSettings: settings({

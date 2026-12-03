@@ -516,7 +516,6 @@ export async function liveEvaluation(
             if (blindMediaMetadata) blindMediaRequestHashes.push(createHash("sha256").update(init.body).digest("hex"));
             return fetchImpl(url, { ...init, redirect: "error" });
         };
-        const challenge = factory({});
         for (const [index, item] of corpus.cases.entries()) {
             if (budgetExceeded) break;
             const { kind, ...publication } = item.publication;
@@ -533,8 +532,7 @@ export async function liveEvaluation(
                 item.rules,
                 item.articleMaxAgeHours
             ]);
-            const started = performance.now();
-            const result = await challenge.getChallenge({
+            const challenge = factory({
                 challengeSettings: {
                     options: {
                         ...options,
@@ -543,7 +541,10 @@ export async function liveEvaluation(
                         auditLogPath,
                         ...(item.articleMaxAgeHours === undefined ? {} : { articleMaxAgeHours: String(item.articleMaxAgeHours) })
                     }
-                },
+                }
+            });
+            const started = performance.now();
+            const result = await challenge.getChallenge({
                 challengeIndex: 0,
                 challengeRequestMessage:
                     kind === "commentEdit"

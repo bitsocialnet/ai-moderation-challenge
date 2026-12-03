@@ -7,6 +7,7 @@ import type {
     ChallengeFileInput,
     ChallengeInput,
     ChallengeResultInput,
+    CommunityChallengeSetting,
     GetChallengeArgs
 } from "@pkcprotocol/pkc-js/dist/node/community/types.js";
 import { createJevRequestBody, parseJevResponse } from "./jev.js";
@@ -586,7 +587,7 @@ const getRuntimeCommunity = (args: GetChallengeArgs): RuntimeCommunity | undefin
     return undefined;
 };
 
-const parseOptions = (settings: GetChallengeArgs["challengeSettings"]) => {
+const parseOptions = (settings: CommunityChallengeSetting) => {
     const parsed = OptionsSchema.safeParse(settings?.options);
     if (!parsed.success) {
         const message = parsed.error.issues.map((issue) => issue.message).join("; ");
@@ -2772,7 +2773,7 @@ const evaluate = (args: { target: PublicationTarget; communityContext: Community
     return evaluation;
 };
 
-const getChallenge = async (args: GetChallengeArgs): Promise<ChallengeResultInput> => {
+const getChallenge = async (args: GetChallengeArgs & { challengeSettings: CommunityChallengeSetting }): Promise<ChallengeResultInput> => {
     const parsedOptions = parseOptions(args.challengeSettings);
     if (!parsedOptions.success) {
         return { success: false, error: parsedOptions.error };
@@ -2834,7 +2835,7 @@ const NON_PUBLISHABLE_OPTIONS: ReadonlySet<string> = new Set(["apiKey", "triageA
 
 // Runs on every community edit and start. Must stay sync and network-free: reject here only what the options
 // schema and static config relationships can prove, and leave provider reachability to getChallenge.
-const validateChallengeSettings: NonNullable<ChallengeFileInput["validateChallengeSettings"]> = ({ challengeSettings }) => {
+const validateChallengeSettings = (challengeSettings: CommunityChallengeSetting): void => {
     const parsedOptions = parseOptions(challengeSettings);
     if (!parsedOptions.success) {
         throw new Error(parsedOptions.error);
@@ -2854,8 +2855,14 @@ const validateChallengeSettings: NonNullable<ChallengeFileInput["validateChallen
     }
 };
 
-function ChallengeFileFactory(_communityChallengeSettings: GetChallengeArgs["challengeSettings"]): ChallengeFileInput {
-    return { getChallenge, optionInputs, type, description, validateChallengeSettings };
+function ChallengeFileFactory({ challengeSettings }: { challengeSettings: CommunityChallengeSetting }): ChallengeFileInput {
+    return {
+        getChallenge: (args) => getChallenge({ ...args, challengeSettings }),
+        optionInputs,
+        type,
+        description,
+        validateChallengeSettings: () => validateChallengeSettings(challengeSettings)
+    };
 }
 
 export default ChallengeFileFactory;
