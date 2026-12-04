@@ -206,9 +206,14 @@ describe("Google Decisions media challenge", () => {
         expect(fetchMock.mock.calls[0][0]).toBe(endpoint);
     });
 
-    it("rejects the allow branch for uncertain media decisions", async () => {
+    it("lets uncertain media decisions post on the allow branch", async () => {
         fetchMock.mockImplementation(async () => response(0.2));
-        expect(await run()).toMatchObject({ success: false, error: expect.stringContaining("could not be confidently approved") });
+        expect(await run()).toEqual({ success: true });
+    });
+
+    it("rejects the allow branch for likely media violations", async () => {
+        fetchMock.mockImplementation(async () => response(0.6));
+        expect(await run()).toMatchObject({ success: false, error: expect.stringContaining("appears to violate") });
     });
 
     it("rejects content edits introducing rule-breaking media rather than queuing edits", async () => {
@@ -304,7 +309,7 @@ describe("Google Decisions media challenge", () => {
     it("includes the Google probability threshold in verdict cache identity", async () => {
         fetchMock.mockImplementation(async () => response(0.04));
         expect((await run()).success).toBe(true);
-        expect((await run({ options: { googleMaxReviewProbability: "0.02" } })).success).toBe(false);
+        expect((await run({ options: { googleMaxReviewProbability: "0.02" } })).success).toBe(true);
         expect(fetchMock).toHaveBeenCalledTimes(2);
     });
 

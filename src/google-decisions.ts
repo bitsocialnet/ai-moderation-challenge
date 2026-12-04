@@ -15,6 +15,7 @@ export const getGoogleInputSafetyCode = (data: unknown): GoogleInputSafetyCode |
 };
 
 const Probability = z.number().finite().min(0).max(1);
+const LIKELY_VIOLATION_PROBABILITY = 0.5;
 const Choice = z
     .object({
         type: z.literal("choice"),
@@ -117,35 +118,24 @@ const parseResponse = (
         ...(hasMedia ? { mediaAssessableProbability: assessable } : {}),
         maxReviewProbability
     };
-    const matchedRuleIndexes = rules.flatMap((p, index) => (p >= 1 - maxReviewProbability ? [index] : []));
-    if (
-        decision.choice === "allow" &&
-        decision.probabilities.review <= maxReviewProbability &&
-        rules.every((p) => p <= maxReviewProbability) &&
-        assessable >= 1 - maxReviewProbability
-    ) {
-        return { verdict: { verdict: "allow" }, evidence: { ...evidence, outcome: "allow" } };
+    const unassessable = assessable < 1 - maxReviewProbability;
+    const matchedRuleIndexes = rules.flatMap((p, index) => (p > LIKELY_VIOLATION_PROBABILITY ? [index] : []));
+    const likelyViolation = matchedRuleIndexes.length > 0 || decision.probabilities.review > LIKELY_VIOLATION_PROBABILITY;
+    if (!unassessable && !likelyViolation) {
+        // The mod queue is for likely violations. Uncertain posts go live and human moderators handle them there.
+        const confident = decision.probabilities.review <= maxReviewProbability && rules.every((p) => p <= maxReviewProbability);
+        return { verdict: { verdict: "allow" }, evidence: { ...evidence, outcome: confident ? "allow" : "uncertain" } };
     }
-    const confidentViolation = matchedRuleIndexes.length > 0 || decision.probabilities.review >= 1 - maxReviewProbability;
     const verdict: ModelVerdict = {
         verdict: "review",
-        reason:
-            assessable < 1 - maxReviewProbability
-                ? "the supplied media could not be confidently assessed, so manual review is required"
-                : confidentViolation
-                  ? matchedRuleIndexes.length
-                      ? "the publication appears to violate the linked community rules"
-                      : "the publication appears to violate the configured moderation policy"
-                  : "the publication could not be confidently approved, so manual review is required",
+        reason: unassessable
+            ? "the supplied media could not be confidently assessed, so manual review is required"
+            : matchedRuleIndexes.length
+              ? "the publication appears to violate the linked community rules"
+              : "the publication appears to violate the configured moderation policy",
         matchedRuleIndexes
     };
-    return {
-        verdict,
-        evidence: {
-            ...evidence,
-            outcome: assessable < 1 - maxReviewProbability ? "unassessable" : confidentViolation ? "violation" : "uncertain"
-        }
-    };
+    return { verdict, evidence: { ...evidence, outcome: unassessable ? "unassessable" : "violation" } };
 };
 
 export const evaluateGoogleDecisionsResponse = (data: unknown, options: Parameters<typeof parseResponse>[1]) => {

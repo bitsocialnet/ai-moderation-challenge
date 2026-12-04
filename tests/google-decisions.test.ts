@@ -156,11 +156,33 @@ describe("Google Decisions approval gate", () => {
         ["overall uncertainty", response({ review: 0.050001 })],
         ["first rule uncertainty", response({ rules: [0.050001, 0.01] })],
         ["last rule uncertainty", response({ rules: [0.01, 0.050001] })]
-    ])("holds %s even when the other checks would allow", (_name, data) => {
-        expect(parse(data)).toEqual({
+    ])("allows %s so human moderators handle it after posting", (_name, data) => {
+        expect(evaluateGoogleDecisionsResponse(data, { ruleCount: 2, hasMedia: true })).toMatchObject({
+            verdict: { verdict: "allow" },
+            evidence: { outcome: "uncertain" }
+        });
+    });
+
+    it("allows the production /g/ reply whose work-safe rule scored just over the 0.10 threshold", () => {
+        const rules = [0.0869, 0.0388, 0.0921, 0.0482, 0.0775, 0.1046];
+        const data = response({ review: 0.0319, rules, assessable: 0.9212 });
+        expect(evaluateGoogleDecisionsResponse(data, { ruleCount: 6, hasMedia: true, maxReviewProbability: 0.1 })).toMatchObject({
+            verdict: { verdict: "allow" },
+            evidence: { outcome: "uncertain" }
+        });
+    });
+
+    it("allows probabilities up to an even chance and holds the first likely violation", () => {
+        expect(parse(response({ review: 0.5, rules: [0.5, 0.5] }))).toEqual({ verdict: "allow" });
+        expect(parse(response({ review: 0.500001 }))).toEqual({
             verdict: "review",
-            reason: "the publication could not be confidently approved, so manual review is required",
+            reason: "the publication appears to violate the configured moderation policy",
             matchedRuleIndexes: []
+        });
+        expect(parse(response({ rules: [0.01, 0.500001] }))).toEqual({
+            verdict: "review",
+            reason: "the publication appears to violate the linked community rules",
+            matchedRuleIndexes: [1]
         });
     });
 
@@ -172,8 +194,8 @@ describe("Google Decisions approval gate", () => {
         });
     });
 
-    it("includes only confident violations in zero-based rule indexes, while uncertainty still holds the post", () => {
-        const data = response({ rules: [0.5, 0.95, 0.99, 0.01] });
+    it("includes only likely violations in zero-based rule indexes", () => {
+        const data = response({ rules: [0.5, 0.51, 0.99, 0.01] });
         expect(parseGoogleDecisionsResponse(data, { ruleCount: 4, hasMedia: true })).toMatchObject({
             verdict: "review",
             matchedRuleIndexes: [1, 2]
@@ -212,7 +234,7 @@ describe("Google Decisions approval gate", () => {
         const data = response({ rules: [0.06, 0.01] });
         data.answers.decision = { ...choice(), confidence: 1 };
         data.answers.rule_0 = { ...noul(0.06), confidence: 1 };
-        expect(parse(data).verdict).toBe("review");
+        expect(evaluateGoogleDecisionsResponse(data, { ruleCount: 2, hasMedia: true }).evidence.outcome).toBe("uncertain");
     });
 });
 

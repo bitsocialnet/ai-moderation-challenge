@@ -279,7 +279,7 @@ const optionInputs = [
     },
     {
         option: "lunaStillImageReview",
-        label: "Review uncertain still images with Luna",
+        label: "Second opinion on held still images with Luna",
         default: "false",
         description: "Use the configured OpenAI Luna triage provider for a second opinion on fully downloaded still images.",
         placeholder: "false"
@@ -288,7 +288,8 @@ const optionInputs = [
         option: "googleMaxReviewProbability",
         label: "Google Decisions approval threshold",
         default: "0.05",
-        description: "Maximum violation probability for automatic approval; uncertain results require review, not an accuracy guarantee",
+        description:
+            "Maximum violation probability for a confident approval; uncertain results post unless a violation is likely, not an accuracy guarantee",
         placeholder: "0.05"
     },
     {
@@ -2336,7 +2337,7 @@ const requestCascadedVerdict = async ({
             !options.lunaStillImageReview ||
             !triage ||
             !evidence ||
-            !["uncertain", "unassessable"].includes(evidence.outcome) ||
+            !["violation", "unassessable"].includes(evidence.outcome) ||
             evidence.reviewProbability >= 1 - evidence.maxReviewProbability ||
             evidence.ruleViolationProbabilities.some((p) => p >= 1 - evidence.maxReviewProbability) ||
             !media.every(isStillImage)
@@ -2417,7 +2418,10 @@ const requestCascadedVerdict = async ({
                 target,
                 attempts
             });
-            if (triageResult.verdict.verdict === "allow" || attempts.at(-1)?.providerInputSafetyBlock) return triageResult;
+            // An uncertain Google allow still gets the reviewer's decision before the post goes live.
+            const uncertainGoogleAllow = attempts.at(-1)?.googleDecision?.outcome === "uncertain";
+            if ((triageResult.verdict.verdict === "allow" && !uncertainGoogleAllow) || attempts.at(-1)?.providerInputSafetyBlock)
+                return triageResult;
             log.trace("AI moderation triage model %s requested reviewer escalation", triageProvider.model);
         } catch {
             log.trace("AI moderation triage model %s failed; escalating to reviewer", triageProvider.model);

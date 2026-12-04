@@ -209,7 +209,14 @@ describe("Jev text triage with Google Decisions primary", () => {
         });
     });
 
-    it.each([0.2, 0.99])("holds a Google text result at review probability %s after Jev escalation", async (review) => {
+    it("posts an uncertain Google text result after Jev escalation", async () => {
+        fetchMock.mockResolvedValueOnce(jev(0.2)).mockResolvedValueOnce(google({ review: 0.2 }));
+        expect(await run()).toEqual({ success: true });
+        expect(routes()).toEqual([JEV_URL, GOOGLE_URL]);
+        expect(await audit()).toMatchObject({ action: "approved", attempts: [{}, { googleDecision: { outcome: "uncertain" } }] });
+    });
+
+    it.each([0.6, 0.99])("holds a Google text result at review probability %s after Jev escalation", async (review) => {
         fetchMock.mockResolvedValueOnce(jev(0.2)).mockResolvedValueOnce(google({ review }));
         expect(await run({ branch: "review" })).toMatchObject({ success: true, commentUpdate: { reason: expect.any(String) } });
         expect(routes()).toEqual([JEV_URL, GOOGLE_URL]);
@@ -267,9 +274,9 @@ describe("hybrid media routing through the challenge entry point", () => {
 
     it.each([
         { outcome: "violation", review: 0.99, assessable: 0.99 },
-        { outcome: "uncertain", review: 0.2, assessable: 0.99 },
+        { outcome: "violation", review: 0.6, assessable: 0.99 },
         { outcome: "unassessable", review: 0.01, assessable: 0.5 }
-    ])("holds $outcome media without consulting Jev", async ({ outcome, review, assessable }) => {
+    ])("holds $outcome media at review probability $review without consulting Jev", async ({ outcome, review, assessable }) => {
         fetchMock.mockResolvedValue(google({ review, assessable, hasMedia: true }));
         expect(await run({ branch: "review", publication: { link: MEDIA_URL } })).toMatchObject({
             success: true,
@@ -338,6 +345,21 @@ describe("alternative Jev / Google triage / text reviewer topology", () => {
         expect(routes()).toEqual([JEV_URL, GOOGLE_URL, REVIEWER_URL]);
     });
 
+    it("escalates an uncertain text-only Google triage allow to the configured text reviewer", async () => {
+        fetchMock
+            .mockResolvedValueOnce(jev(0.2))
+            .mockResolvedValueOnce(google({ review: 0.2 }))
+            .mockResolvedValueOnce(textReviewer());
+        expect(await run({ options: alternativeOptions })).toEqual({ success: true });
+        expect(routes()).toEqual([JEV_URL, GOOGLE_URL, REVIEWER_URL]);
+    });
+
+    it("accepts a confident text-only Google triage allow without the text reviewer", async () => {
+        fetchMock.mockResolvedValueOnce(jev(0.2)).mockResolvedValueOnce(google({ review: 0.01 }));
+        expect(await run({ options: alternativeOptions })).toEqual({ success: true });
+        expect(routes()).toEqual([JEV_URL, GOOGLE_URL]);
+    });
+
     it.each(["violation", "provider-failure"])("keeps media %s at Google without a text reviewer override", async (failure) => {
         fetchMock.mockResolvedValue(failure === "provider-failure" ? json({}, 503) : google({ review: 0.99, hasMedia: true }));
         expect(await run({ branch: "review", options: alternativeOptions, publication: { link: MEDIA_URL } })).toMatchObject({
@@ -374,7 +396,12 @@ describe("Luna second opinions on still images", () => {
             ]
         });
     beforeEach(() => loadMedia.mockResolvedValue({ ...asset, data: png }));
-    it.each([0.5, 0.8])("passes actual bytes to Luna after Google uncertainty (%s)", async (review) => {
+    it("posts uncertain media without asking Luna", async () => {
+        fetchMock.mockResolvedValueOnce(google({ hasMedia: true, review: 0.2 }));
+        expect(await run({ options, publication })).toEqual({ success: true });
+        expect(routes()).toEqual([GOOGLE_URL]);
+    });
+    it.each([0.6, 0.8])("passes actual bytes to Luna after a likely but unconfirmed Google violation (%s)", async (review) => {
         fetchMock.mockResolvedValueOnce(google({ hasMedia: true, review })).mockResolvedValueOnce(reply("ALLOW"));
         expect(await run({ options, publication })).toEqual({ success: true });
         expect(routes()).toEqual([GOOGLE_URL, endpoint]);
