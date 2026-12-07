@@ -2336,6 +2336,24 @@ describe("Bitsocial AI moderation challenge package", () => {
         expect(responseLog.trace.mock.calls).toEqual([["POST https://provider.example/v1/responses response status: 200"]]);
     });
 
+    it("logs a missing prompt file by error code so the private promptPath stays out of the log", async () => {
+        const log = createLoggerMock();
+        const fetchMock = stubFetch(createModelResponse({ verdict: "allow", reason: "", matchedRuleIndexes: [] }));
+        const promptPath = join(tmpdir(), "bitsocial-private-prompt-dir", "missing-prompt.md");
+
+        const result = await ChallengeFileFactory({} as CommunityChallengeSetting).getChallenge({
+            challengeSettings: settings({ promptPath }),
+            challengeRequestMessage: createCommentRequest("missing prompt file log line"),
+            challengeIndex: 1,
+            community,
+            log
+        });
+
+        expect(result.success).toBe(false);
+        expect(fetchMock).not.toHaveBeenCalled();
+        expect(log.error.mock.calls).toEqual([["AI moderation failed: %s", "ENOENT"]]);
+    });
+
     it("logs file-system failures by error code so private cache and audit paths stay out of the log", async () => {
         const log = createLoggerMock();
         const privateDir = await mkdtemp(join(tmpdir(), "bitsocial-private-paths-"));

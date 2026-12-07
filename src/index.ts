@@ -1481,7 +1481,8 @@ const getFallbackResult = ({
     log: Log;
 }): ChallengeResultInput => {
     const message = error instanceof Error ? error.message : "Unknown AI moderation error";
-    log.error("AI moderation failed: %s", message);
+    // A missing or unreadable promptPath fails here with Node's message, which contains the private path.
+    log.error("AI moderation failed: %s", isRecord(error) && typeof error.code === "string" ? getFileErrorLabel(error) : message);
 
     if (kind === "comment" && options.branch === "review") {
         return getSuccessResult({
