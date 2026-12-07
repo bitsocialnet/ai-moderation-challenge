@@ -2312,6 +2312,8 @@ describe("Bitsocial AI moderation challenge package", () => {
 
     it("tags the response line with the provider request id and keeps URL credentials out of the log", async () => {
         const log = createLoggerMock();
+        const responseLog = createLoggerMock();
+        log.child.mockReturnValue(responseLog);
         stubFetch(
             new Response(JSON.stringify({ output_text: JSON.stringify({ verdict: "allow", reason: "", matchedRuleIndexes: [] }) }), {
                 headers: { "content-type": "application/json", "x-request-id": "req_01.abc:DEF-9" }
@@ -2329,10 +2331,36 @@ describe("Bitsocial AI moderation challenge package", () => {
         expect(result).toEqual({ success: true });
         expect(log.child).toHaveBeenCalledTimes(1);
         expect(log.child).toHaveBeenCalledWith({ tags: { providerRequestId: "req_01.abc:DEF-9" } });
-        expect(log.trace.mock.calls).toEqual([
-            ["POST https://provider.example/v1/responses request sent"],
-            ["POST https://provider.example/v1/responses response status: 200"]
-        ]);
+        // The id is only known once the provider answers, so only the response line goes through the tagged child.
+        expect(log.trace.mock.calls).toEqual([["POST https://provider.example/v1/responses request sent"]]);
+        expect(responseLog.trace.mock.calls).toEqual([["POST https://provider.example/v1/responses response status: 200"]]);
+    });
+
+    it("logs file-system failures by error code so private cache and audit paths stay out of the log", async () => {
+        const log = createLoggerMock();
+        const privateDir = await mkdtemp(join(tmpdir(), "bitsocial-private-paths-"));
+        try {
+            const blocker = join(privateDir, "not-a-directory");
+            await writeFile(blocker, "");
+            stubFetch(createModelResponse({ verdict: "allow", reason: "", matchedRuleIndexes: [] }));
+
+            const result = await ChallengeFileFactory({} as CommunityChallengeSetting).getChallenge({
+                // A directory cannot be read as the cache file, and nothing can be created beneath a regular file.
+                challengeSettings: settings({ cachePath: privateDir, auditLogPath: join(blocker, "audit.jsonl") }),
+                challengeRequestMessage: createCommentRequest("private path log lines"),
+                challengeIndex: 1,
+                community,
+                log
+            });
+
+            expect(result).toEqual({ success: true });
+            expect(log.error).toHaveBeenCalledWith("AI moderation JSON cache read failed: %s", "EISDIR");
+            expect(log.error).toHaveBeenCalledWith("AI moderation JSON cache write failed: %s", expect.stringMatching(/^E[A-Z]+$/));
+            expect(log.error).toHaveBeenCalledWith("AI moderation audit log write failed: %s", expect.stringMatching(/^E[A-Z]+$/));
+            expect(JSON.stringify(log.error.mock.calls)).not.toContain(privateDir);
+        } finally {
+            await rm(privateDir, { recursive: true, force: true });
+        }
     });
 
     it.each([

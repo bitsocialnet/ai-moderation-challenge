@@ -664,6 +664,11 @@ const parseJsonCacheFile = (value: unknown): JsonCacheFile => {
     return { version: 1, entries };
 };
 
+// Node puts the resolved path in file-system error messages. cachePath and auditLogPath are private node
+// settings and these lines are readable through pkc.getLogs, so only the error code or class is logged.
+const getFileErrorLabel = (error: unknown) =>
+    isRecord(error) && typeof error.code === "string" ? error.code : error instanceof Error ? error.name : "unknown error";
+
 const readJsonCache = async (cachePath: string, log: Log): Promise<JsonCacheFile> => {
     try {
         const data = await readFile(expandPrivatePath(cachePath), "utf8");
@@ -672,8 +677,7 @@ const readJsonCache = async (cachePath: string, log: Log): Promise<JsonCacheFile
         if (isRecord(error) && error.code === "ENOENT") {
             return { version: 1, entries: {} };
         }
-        const message = error instanceof Error ? error.message : "Unknown JSON cache read error";
-        log.error("AI moderation JSON cache read failed: %s", message);
+        log.error("AI moderation JSON cache read failed: %s", getFileErrorLabel(error));
         return { version: 1, entries: {} };
     }
 };
@@ -1000,8 +1004,7 @@ const writeAuditLogEntry = async ({ auditLogPath, entry, log }: { auditLogPath: 
         .catch(() => undefined)
         .then(() => appendAuditLog({ auditLogPath, entry }))
         .catch((error: unknown) => {
-            const message = error instanceof Error ? error.message : "Unknown audit log write error";
-            log.error("AI moderation audit log write failed: %s", message);
+            log.error("AI moderation audit log write failed: %s", getFileErrorLabel(error));
         });
 
     auditLogWrites.set(auditLogPath, nextWrite);
@@ -1033,8 +1036,7 @@ const setCachedVerdictInJson = async ({
         .catch(() => undefined)
         .then(() => writeJsonCache({ cachePath, cacheKey, verdict, providerModel, providerStage, log }))
         .catch((error: unknown) => {
-            const message = error instanceof Error ? error.message : "Unknown JSON cache write error";
-            log.error("AI moderation JSON cache write failed: %s", message);
+            log.error("AI moderation JSON cache write failed: %s", getFileErrorLabel(error));
         });
 
     jsonCacheWrites.set(cachePath, nextWrite);
