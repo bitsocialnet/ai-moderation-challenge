@@ -5,14 +5,10 @@ import { join } from "node:path";
 import type { GetChallengeArgs } from "@pkcprotocol/pkc-js/dist/node/community/types.js";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { comparePredictions, liveEvaluation } from "../scripts/moderation-evaluate.mjs";
-import { withChallengeFixture } from "./challenge-fixture.js";
+import { loggerMock as logger, withChallengeFixture } from "./challenge-fixture.js";
 
-const { loadMedia, logger } = vi.hoisted(() => ({
-    loadMedia: vi.fn(),
-    logger: Object.assign(vi.fn(), { error: vi.fn(), trace: vi.fn() })
-}));
+const { loadMedia } = vi.hoisted(() => ({ loadMedia: vi.fn() }));
 vi.mock("../src/media.js", () => ({ loadMedia, DEFAULT_MEDIA_MAX_BYTES: 15 * 1024 * 1024 }));
-vi.mock("@pkcprotocol/pkc-logger", () => ({ default: () => logger }));
 
 const codes = ["safety", "prohibited_content", "blocklist", "image_safety", "content_blocked"];
 const bytes = "private-media-bytes";
@@ -93,7 +89,14 @@ describe("Google input safety blocks", () => {
         });
         expect(entry.attempts[0]).not.toHaveProperty("verdict");
         expect(entry.attempts[0]).not.toHaveProperty("googleDecision");
-        const evidence = JSON.stringify([result, entry, logger.mock.calls, logger.error.mock.calls, logger.trace.mock.calls]);
+        const evidence = JSON.stringify([
+            result,
+            entry,
+            logger.mock.calls,
+            logger.error.mock.calls,
+            logger.trace.mock.calls,
+            logger.child.mock.calls
+        ]);
         for (const privateValue of ["private-google-key", "private-provider-message", "private-provider-details", asset.data, "NSFW"])
             expect(evidence).not.toContain(privateValue);
         expect(fetchMock).toHaveBeenCalledTimes(1);

@@ -23,7 +23,6 @@ import { isStillImage } from "./still-image.js";
 import { getMediaUrls, UninspectableMediaError } from "./media-targets.js";
 import { getProviderUsage, type ProviderUsage } from "./provider-usage.js";
 import { getArticleRecency, type ArticleRecency } from "./recency.js";
-import Logger from "@pkcprotocol/pkc-logger";
 import {
     DEFAULT_CACHE_PATH,
     DEFAULT_AUDIT_LOG_PATH,
@@ -42,7 +41,9 @@ import {
     type ReasoningEffort
 } from "./schema.js";
 
-const log = Logger("bitsocial:community:challenge:ai-moderation");
+// Every line goes through the logger pkc-js passes in, so it carries the community and publication tags and
+// lands in the buffer behind pkc.getLogs. There is deliberately no module-level logger to fall back to.
+type Log = GetChallengeArgs["log"];
 const LEGACY_RUNTIME_COMMUNITY_KEY = String.fromCharCode(115, 117, 98, 112, 108, 101, 98, 98, 105, 116);
 const MAX_CACHE_ENTRIES = 1000;
 const MAX_CONCURRENT_MEDIA_INSPECTIONS = 4;
@@ -663,7 +664,12 @@ const parseJsonCacheFile = (value: unknown): JsonCacheFile => {
     return { version: 1, entries };
 };
 
-const readJsonCache = async (cachePath: string): Promise<JsonCacheFile> => {
+// Node puts the resolved path in file-system error messages. cachePath and auditLogPath are private node
+// settings and these lines are readable through pkc.getLogs, so only the error code or class is logged.
+const getFileErrorLabel = (error: unknown) =>
+    isRecord(error) && typeof error.code === "string" ? error.code : error instanceof Error ? error.name : "unknown error";
+
+const readJsonCache = async (cachePath: string, log: Log): Promise<JsonCacheFile> => {
     try {
         const data = await readFile(expandPrivatePath(cachePath), "utf8");
         return parseJsonCacheFile(JSON.parse(data));
@@ -671,15 +677,14 @@ const readJsonCache = async (cachePath: string): Promise<JsonCacheFile> => {
         if (isRecord(error) && error.code === "ENOENT") {
             return { version: 1, entries: {} };
         }
-        const message = error instanceof Error ? error.message : "Unknown JSON cache read error";
-        log.error("AI moderation JSON cache read failed: %s", message);
+        log.error("AI moderation JSON cache read failed: %s", getFileErrorLabel(error));
         return { version: 1, entries: {} };
     }
 };
 
-const getCachedVerdictFromJson = async (cachePath: string | undefined, cacheKey: string) => {
+const getCachedVerdictFromJson = async (cachePath: string | undefined, cacheKey: string, log: Log) => {
     if (!cachePath) return undefined;
-    const cache = await readJsonCache(cachePath);
+    const cache = await readJsonCache(cachePath, log);
     return cache.entries[cacheKey];
 };
 
@@ -693,16 +698,18 @@ const writeJsonCache = async ({
     cacheKey,
     verdict,
     providerModel,
-    providerStage
+    providerStage,
+    log
 }: {
     cachePath: string;
     cacheKey: string;
     verdict: ModelVerdict;
     providerModel: string;
     providerStage: ProviderStage;
+    log: Log;
 }) => {
     const resolvedCachePath = expandPrivatePath(cachePath);
-    const cache = await readJsonCache(cachePath);
+    const cache = await readJsonCache(cachePath, log);
     cache.entries[cacheKey] = {
         cachedAt: Date.now(),
         verdict,
@@ -989,7 +996,7 @@ const appendAuditLog = async ({ auditLogPath, entry }: { auditLogPath: string; e
     await appendFile(resolvedAuditLogPath, `${JSON.stringify(entry)}\n`, "utf8");
 };
 
-const writeAuditLogEntry = async ({ auditLogPath, entry }: { auditLogPath: string | undefined; entry: unknown }) => {
+const writeAuditLogEntry = async ({ auditLogPath, entry, log }: { auditLogPath: string | undefined; entry: unknown; log: Log }) => {
     if (!auditLogPath) return;
 
     const previousWrite = auditLogWrites.get(auditLogPath) ?? Promise.resolve();
@@ -997,8 +1004,7 @@ const writeAuditLogEntry = async ({ auditLogPath, entry }: { auditLogPath: strin
         .catch(() => undefined)
         .then(() => appendAuditLog({ auditLogPath, entry }))
         .catch((error: unknown) => {
-            const message = error instanceof Error ? error.message : "Unknown audit log write error";
-            log.error("AI moderation audit log write failed: %s", message);
+            log.error("AI moderation audit log write failed: %s", getFileErrorLabel(error));
         });
 
     auditLogWrites.set(auditLogPath, nextWrite);
@@ -1013,23 +1019,24 @@ const setCachedVerdictInJson = async ({
     cacheKey,
     verdict,
     providerModel,
-    providerStage
+    providerStage,
+    log
 }: {
     cachePath: string | undefined;
     cacheKey: string;
     verdict: ModelVerdict;
     providerModel: string;
     providerStage: ProviderStage;
+    log: Log;
 }) => {
     if (!cachePath) return;
 
     const previousWrite = jsonCacheWrites.get(cachePath) ?? Promise.resolve();
     const nextWrite = previousWrite
         .catch(() => undefined)
-        .then(() => writeJsonCache({ cachePath, cacheKey, verdict, providerModel, providerStage }))
+        .then(() => writeJsonCache({ cachePath, cacheKey, verdict, providerModel, providerStage, log }))
         .catch((error: unknown) => {
-            const message = error instanceof Error ? error.message : "Unknown JSON cache write error";
-            log.error("AI moderation JSON cache write failed: %s", message);
+            log.error("AI moderation JSON cache write failed: %s", getFileErrorLabel(error));
         });
 
     jsonCacheWrites.set(cachePath, nextWrite);
@@ -1247,7 +1254,8 @@ const toDuplicatePostContext = (row: DuplicatePostRow, targetTimestamp: number):
 
 const getDuplicateCheckContext = (
     community: RuntimeCommunity | undefined,
-    target: PublicationTarget
+    target: PublicationTarget,
+    log: Log
 ): DuplicateCheckContext | undefined => {
     if (target.kind !== "post") return undefined;
 
@@ -1338,7 +1346,8 @@ const pruneExpiredDuplicateMediaReservations = (now: number) => {
 const getDuplicateMediaRejection = (
     target: PublicationTarget,
     runtimeCommunity: RuntimeCommunity | undefined,
-    communityContext: CommunityContext
+    communityContext: CommunityContext,
+    log: Log
 ) => {
     if (target.kind !== "post" || !target.link?.url || !isMediaLinkTagName(target.link.htmlTagName)) {
         return undefined;
@@ -1460,7 +1469,8 @@ const getFallbackResult = ({
     error,
     pendingApproval,
     targetKind,
-    communityContext
+    communityContext,
+    log
 }: {
     kind: ModeratedKind;
     options: ParsedOptions;
@@ -1468,9 +1478,11 @@ const getFallbackResult = ({
     pendingApproval: boolean;
     targetKind: PublicationTarget["kind"];
     communityContext: CommunityContext;
+    log: Log;
 }): ChallengeResultInput => {
     const message = error instanceof Error ? error.message : "Unknown AI moderation error";
-    log.error("AI moderation failed: %s", message);
+    // A missing or unreadable promptPath fails here with Node's message, which contains the private path.
+    log.error("AI moderation failed: %s", isRecord(error) && typeof error.code === "string" ? getFileErrorLabel(error) : message);
 
     if (kind === "comment" && options.branch === "review") {
         return getSuccessResult({
@@ -1665,7 +1677,7 @@ const fetchRemotePrompt = async (options: ParsedOptions) => {
     }
 };
 
-const loadRemotePrompt = async (options: ParsedOptions) => {
+const loadRemotePrompt = async (options: ParsedOptions, log: Log) => {
     const cacheKey = getRemotePromptCacheKey(options);
     const cached = remotePromptCache.get(cacheKey);
     const now = Date.now();
@@ -1702,7 +1714,7 @@ const loadRemotePrompt = async (options: ParsedOptions) => {
     return promptFetch;
 };
 
-const loadSystemPrompt = async (options: ParsedOptions) => {
+const loadSystemPrompt = async (options: ParsedOptions, log: Log) => {
     if (options.prompt) {
         if (options.promptPath || options.promptUrl) {
             emitWarningOnce("BITSOCIAL_AI_MODERATION_PROMPT_PRECEDENCE", PROMPT_PRECEDENCE_WARNING);
@@ -1715,7 +1727,7 @@ const loadSystemPrompt = async (options: ParsedOptions) => {
         }
         return readFile(expandPrivatePath(options.promptPath), "utf8");
     }
-    if (options.promptUrl) return loadRemotePrompt(options);
+    if (options.promptUrl) return loadRemotePrompt(options, log);
     emitWarningOnce("BITSOCIAL_AI_MODERATION_PUBLIC_PROMPT", PUBLIC_FALLBACK_PROMPT_WARNING);
     return DEFAULT_SYSTEM_PROMPT;
 };
@@ -1857,12 +1869,35 @@ class GoogleInputSafetyError extends AiModerationApiError {
     }
 }
 
-const postJson = async ({ provider, body, attempt }: { provider: ProviderConfig; body: unknown; attempt?: ProviderAttempt }) => {
+// A provider URL can carry a key in its query or userinfo, and these lines are readable through pkc.getLogs.
+const getLoggableUrl = (url: string) => {
+    const { origin, pathname } = new URL(url);
+    return `${origin}${pathname}`;
+};
+
+// The header is provider-controlled and becomes a log tag, so anything that is not a plain short id is dropped.
+const getProviderRequestId = (headers: Headers) => {
+    const value = headers.get("x-request-id") ?? headers.get("request-id");
+    return value && /^[A-Za-z0-9._:-]{1,128}$/.test(value) ? value : undefined;
+};
+
+const postJson = async ({
+    provider,
+    body,
+    attempt,
+    log
+}: {
+    provider: ProviderConfig;
+    body: unknown;
+    attempt?: ProviderAttempt;
+    log: Log;
+}) => {
     if (provider.apiKey && new URL(provider.apiUrl).protocol !== "https:") {
         throw new Error("AI moderation API URL must use https when an API key is configured");
     }
 
-    log.trace(`POST ${provider.apiUrl} request sent`);
+    const loggableUrl = getLoggableUrl(provider.apiUrl);
+    log.trace(`POST ${loggableUrl} request sent`);
     // Self-hosted endpoints can run without a key; only send authorization when one is configured.
     const abortController = new AbortController();
     const timeoutMs =
@@ -1901,7 +1936,9 @@ const postJson = async ({ provider, body, attempt }: { provider: ProviderConfig;
         clearTimeout(timeout);
     }
 
-    log.trace(`POST ${provider.apiUrl} response status: ${response.status}`);
+    const providerRequestId = getProviderRequestId(response.headers);
+    const responseLog = providerRequestId ? log.child({ tags: { providerRequestId } }) : log;
+    responseLog.trace(`POST ${loggableUrl} response status: ${response.status}`);
 
     if (!response.ok) {
         // Only the documented input-safety codes identify a provider hold, never a community-rule violation.
@@ -2104,13 +2141,15 @@ const measureProviderRequest = async <T extends { verdict: "allow" | "review" }>
     model = provider.model,
     body,
     attempts,
-    parse
+    parse,
+    log
 }: {
     provider: ProviderConfig;
     model?: string;
     body: unknown;
     attempts: ProviderAttempt[];
     parse: (data: unknown) => T;
+    log: Log;
 }): Promise<T> => {
     const attempt: ProviderAttempt = {
         stage: provider.stage,
@@ -2125,7 +2164,7 @@ const measureProviderRequest = async <T extends { verdict: "allow" | "review" }>
     const started = performance.now();
     let received = false;
     try {
-        const data = await postJson({ provider, body, attempt });
+        const data = await postJson({ provider, body, attempt, log });
         received = true;
         attempt.usage = getProviderUsage(data);
         if (isRecord(data) && typeof data.model === "string" && /^[a-zA-Z0-9._:/-]{1,128}$/.test(data.model)) attempt.model = data.model;
@@ -2161,7 +2200,8 @@ const requestProviderVerdict = async ({
     communityContext,
     target,
     attempts,
-    media
+    media,
+    log
 }: {
     provider: ProviderConfig;
     model?: string;
@@ -2170,11 +2210,13 @@ const requestProviderVerdict = async ({
     target: ModelPublicationTarget;
     attempts: ProviderAttempt[];
     media?: MediaAsset[];
+    log: Log;
 }) =>
     measureProviderRequest({
         provider,
         model,
         attempts,
+        log,
         body: createModelRequestBody({ provider, model, systemPrompt, communityContext, target, media }),
         parse:
             provider.apiFormat === "google-decisions"
@@ -2195,18 +2237,21 @@ const requestJevDecision = async ({
     systemPrompt,
     communityContext,
     target,
-    attempts
+    attempts,
+    log
 }: {
     options: ParsedOptions;
     systemPrompt: string;
     communityContext: CommunityContext;
     target: ModelPublicationTarget;
     attempts: ProviderAttempt[];
+    log: Log;
 }) => {
     const index = attempts.length;
     const decision = await measureProviderRequest({
         provider: getJevProvider(options),
         attempts,
+        log,
         body: createJevRequestBody({ model: options.jevModel, systemPrompt, payload: createUserPromptPayload(communityContext, target) }),
         parse: (data) => {
             const parsed = parseJevResponse(data);
@@ -2260,7 +2305,8 @@ const requestProviderVerdictWithFallback = async ({
     communityContext,
     target,
     attempts,
-    media
+    media,
+    log
 }: {
     provider: ProviderConfig;
     systemPrompt: string;
@@ -2268,10 +2314,11 @@ const requestProviderVerdictWithFallback = async ({
     target: ModelPublicationTarget;
     attempts: ProviderAttempt[];
     media?: MediaAsset[];
+    log: Log;
 }): Promise<ProviderVerdict> => {
     try {
         return {
-            verdict: await requestProviderVerdict({ provider, systemPrompt, communityContext, target, attempts, media }),
+            verdict: await requestProviderVerdict({ provider, systemPrompt, communityContext, target, attempts, media, log }),
             model: provider.model,
             stage: provider.stage
         };
@@ -2299,7 +2346,8 @@ const requestProviderVerdictWithFallback = async ({
                     communityContext,
                     target,
                     attempts,
-                    media
+                    media,
+                    log
                 }),
                 model: fallbackModel,
                 stage: provider.stage
@@ -2317,7 +2365,8 @@ const requestCascadedVerdict = async ({
     communityContext,
     target,
     attempts,
-    media
+    media,
+    log
 }: {
     options: ParsedOptions;
     systemPrompt: string;
@@ -2325,13 +2374,14 @@ const requestCascadedVerdict = async ({
     target: ModelPublicationTarget;
     attempts: ProviderAttempt[];
     media?: MediaAsset[];
+    log: Log;
 }): Promise<ProviderVerdict> => {
     if (media?.length) {
         // A text-only fallback must never clear an unresolved media inspection.
         const triage = getTriageProvider(options);
         const provider = triage?.apiFormat === "google-decisions" ? triage : getReviewerProvider(options);
         if (provider.apiFormat !== "google-decisions") throw new Error("Media inspection requires Google Decisions");
-        const google = await requestProviderVerdictWithFallback({ provider, systemPrompt, communityContext, target, attempts, media });
+        const google = await requestProviderVerdictWithFallback({ provider, systemPrompt, communityContext, target, attempts, media, log });
         const evidence = attempts.at(-1)?.googleDecision;
         if (
             !options.lunaStillImageReview ||
@@ -2347,6 +2397,7 @@ const requestCascadedVerdict = async ({
             const verdict = await measureProviderRequest({
                 provider: { ...triage, rejectRedirects: true },
                 attempts,
+                log,
                 body: {
                     model: triage.model,
                     text: {
@@ -2402,7 +2453,7 @@ const requestCascadedVerdict = async ({
     }
     if (options.jevMode === "triage") {
         try {
-            const decision = await requestJevDecision({ options, systemPrompt, communityContext, target, attempts });
+            const decision = await requestJevDecision({ options, systemPrompt, communityContext, target, attempts, log });
             if (isJevApproval(decision, options)) return { verdict: { verdict: "allow" }, model: decision.model, stage: "jev" };
         } catch {
             log.trace("Jev unavailable or invalid; continuing the existing moderation cascade");
@@ -2416,7 +2467,8 @@ const requestCascadedVerdict = async ({
                 systemPrompt,
                 communityContext,
                 target,
-                attempts
+                attempts,
+                log
             });
             // An uncertain Google allow still gets the reviewer's decision before the post goes live.
             const uncertainGoogleAllow = attempts.at(-1)?.googleDecision?.outcome === "uncertain";
@@ -2433,20 +2485,23 @@ const requestCascadedVerdict = async ({
         systemPrompt,
         communityContext,
         target,
-        attempts
+        attempts,
+        log
     });
 };
 
 const evaluateContent = async ({
     target,
     communityContext,
-    options
+    options,
+    log
 }: {
     target: PublicationTarget;
     communityContext: CommunityContext;
     options: ParsedOptions;
+    log: Log;
 }) => {
-    const baseSystemPrompt = await loadSystemPrompt(options);
+    const baseSystemPrompt = await loadSystemPrompt(options, log);
     const systemPrompt = getSystemPrompt(baseSystemPrompt, communityContext, target);
     const promptHash = sha256(systemPrompt);
     const modelTarget = getModelPublicationTarget(target, options.articleMaxAgeHours);
@@ -2489,6 +2544,7 @@ const evaluateContent = async ({
                 matchedRuleIndexes: []
             };
             await writeAuditLogEntry({
+                log,
                 auditLogPath: options.auditLogPath,
                 entry: {
                     ...createAuditEntry({
@@ -2560,6 +2616,7 @@ const evaluateContent = async ({
         const result = Promise.resolve(verdict);
         addCachedPromise(cacheKey, result);
         await writeAuditLogEntry({
+            log,
             auditLogPath: options.auditLogPath,
             entry: {
                 ...createAuditEntry({ source: "rule", cacheKey, options, promptHash, communityContext, target, verdict }),
@@ -2570,11 +2627,12 @@ const evaluateContent = async ({
         return verdict;
     }
 
-    const cachedEntry = await getCachedVerdictFromJson(options.cachePath, cacheKey);
+    const cachedEntry = await getCachedVerdictFromJson(options.cachePath, cacheKey, log);
     if (cachedEntry) {
         const cachedPromise = Promise.resolve(cachedEntry.verdict);
         addCachedPromise(cacheKey, cachedPromise);
         await writeAuditLogEntry({
+            log,
             auditLogPath: options.auditLogPath,
             entry: createAuditEntry({
                 source: "cache",
@@ -2595,7 +2653,7 @@ const evaluateContent = async ({
     const shadowAttempts: ProviderAttempt[] = [];
     const shadow =
         options.jevMode === "shadow" && media.length === 0
-            ? requestJevDecision({ options, systemPrompt, communityContext, target: modelTarget, attempts: shadowAttempts }).then(
+            ? requestJevDecision({ options, systemPrompt, communityContext, target: modelTarget, attempts: shadowAttempts, log }).then(
                   (decision) => ({ decision }),
                   () => ({ decision: undefined })
               )
@@ -2606,7 +2664,8 @@ const evaluateContent = async ({
         communityContext,
         target: modelTarget,
         attempts,
-        media
+        media,
+        log
     })
         .then(async (providerResult) => {
             let finalRawVerdict = providerResult.verdict;
@@ -2620,7 +2679,8 @@ const evaluateContent = async ({
                     communityContext: ruleOnlyCommunityContext,
                     target: modelTarget,
                     attempts,
-                    media
+                    media,
+                    log
                 });
                 finalRawVerdict = retryResult.verdict;
                 providerModel = retryResult.model;
@@ -2639,10 +2699,12 @@ const evaluateContent = async ({
                     cacheKey,
                     verdict,
                     providerModel,
-                    providerStage
+                    providerStage,
+                    log
                 });
             }
             await writeAuditLogEntry({
+                log,
                 auditLogPath: options.auditLogPath,
                 entry: createAuditEntry({
                     source: "provider",
@@ -2661,6 +2723,7 @@ const evaluateContent = async ({
         })
         .catch(async (error: unknown) => {
             await writeAuditLogEntry({
+                log,
                 auditLogPath: options.auditLogPath,
                 entry: createAuditEntry({
                     source: "provider",
@@ -2687,6 +2750,7 @@ const evaluateContent = async ({
         ])
             .then(([observation, actual]) =>
                 writeAuditLogEntry({
+                    log,
                     auditLogPath: options.auditLogPath ? `${options.auditLogPath}.jev-shadow.jsonl` : undefined,
                     entry: {
                         version: 1,
@@ -2754,7 +2818,9 @@ const getPublicationEvaluationKey = (target: PublicationTarget, communityContext
 // pkc-js calls the review branch right after a failed allow branch for the same request. The content cache key
 // depends on the loaded prompt and the live duplicate-check snapshot, so a prompt load failure or a top-level post
 // landing in between would otherwise give the two branches different outcomes and reject the publication outright.
-const evaluate = (args: { target: PublicationTarget; communityContext: CommunityContext; options: ParsedOptions }) => {
+// The shared evaluation keeps the logger of the branch that started it: that branch made the provider calls, so its
+// challengeIndex is the accurate tag, and the branch that reuses the result logs nothing of its own.
+const evaluate = (args: { target: PublicationTarget; communityContext: CommunityContext; options: ParsedOptions; log: Log }) => {
     const key = getPublicationEvaluationKey(args.target, args.communityContext, args.options);
     if (!key) return evaluateWithMediaSlot(args);
 
@@ -2790,10 +2856,10 @@ const getChallenge = async (args: GetChallengeArgs & { challengeSettings: Commun
     }
 
     const runtimeCommunity = getRuntimeCommunity(args);
-    const duplicateCheck = getDuplicateCheckContext(runtimeCommunity, moderationTarget.target);
+    const duplicateCheck = getDuplicateCheckContext(runtimeCommunity, moderationTarget.target, args.log);
     const communityContext = getCommunityContext(runtimeCommunity, duplicateCheck);
     const duplicateMediaRejection = options.rejectDuplicateMedia
-        ? getDuplicateMediaRejection(moderationTarget.target, runtimeCommunity, communityContext)
+        ? getDuplicateMediaRejection(moderationTarget.target, runtimeCommunity, communityContext, args.log)
         : undefined;
     if (duplicateMediaRejection) {
         return { success: false, error: duplicateMediaRejection };
@@ -2804,7 +2870,8 @@ const getChallenge = async (args: GetChallengeArgs & { challengeSettings: Commun
         const response = await evaluate({
             target: moderationTarget.target,
             communityContext,
-            options
+            options,
+            log: args.log
         });
         result = getBranchResult(
             moderationTarget.kind,
@@ -2823,7 +2890,8 @@ const getChallenge = async (args: GetChallengeArgs & { challengeSettings: Commun
             error,
             pendingApproval: args.challengeSettings.pendingApproval === true,
             targetKind: moderationTarget.target.kind,
-            communityContext
+            communityContext,
+            log: args.log
         });
     }
 
@@ -2839,7 +2907,7 @@ const NON_PUBLISHABLE_OPTIONS: ReadonlySet<string> = new Set(["apiKey", "triageA
 
 // Runs on every community edit and start. Must stay sync and network-free: reject here only what the options
 // schema and static config relationships can prove, and leave provider reachability to getChallenge.
-const validateChallengeSettings = (challengeSettings: CommunityChallengeSetting): void => {
+const validateChallengeSettings = (challengeSettings: CommunityChallengeSetting, log: Log): void => {
     const parsedOptions = parseOptions(challengeSettings);
     if (!parsedOptions.success) {
         throw new Error(parsedOptions.error);
@@ -2865,7 +2933,7 @@ function ChallengeFileFactory({ challengeSettings }: { challengeSettings: Commun
         optionInputs,
         type,
         description,
-        validateChallengeSettings: () => validateChallengeSettings(challengeSettings)
+        validateChallengeSettings: ({ log }) => validateChallengeSettings(challengeSettings, log)
     };
 }
 

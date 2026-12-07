@@ -9,7 +9,6 @@ import { withChallengeFixture } from "./challenge-fixture.js";
 
 const { loadMedia } = vi.hoisted(() => ({ loadMedia: vi.fn() }));
 vi.mock("../src/media.js", () => ({ loadMedia, DEFAULT_MEDIA_MAX_BYTES: 15 * 1024 * 1024 }));
-vi.mock("@pkcprotocol/pkc-logger", () => ({ default: () => Object.assign(vi.fn(), { error: vi.fn(), trace: vi.fn() }) }));
 
 const GOOGLE_URL = "https://generativelanguage.googleapis.com/v1beta/decisions";
 const JEV_URL = "https://api.typesafe.ai/v1/systemone";

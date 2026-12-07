@@ -11,7 +11,6 @@ import { withChallengeFixture } from "./challenge-fixture.js";
 
 const ChallengeFileFactory = withChallengeFixture(createChallenge);
 
-vi.mock("@pkcprotocol/pkc-logger", () => ({ default: () => Object.assign(vi.fn(), { error: vi.fn(), trace: vi.fn() }) }));
 const challenge = ChallengeFileFactory({} as CommunityChallengeSetting);
 let sequence = 0;
 const dirs: string[] = [];
