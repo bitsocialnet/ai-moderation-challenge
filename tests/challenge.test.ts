@@ -2336,7 +2336,7 @@ describe("Bitsocial AI moderation challenge package", () => {
         expect(responseLog.trace.mock.calls).toEqual([["POST https://provider.example/v1/responses response status: 200"]]);
     });
 
-    it("logs a missing prompt file by error code so the private promptPath stays out of the log", async () => {
+    it("reports a missing prompt file by error code so the private promptPath reaches neither the publisher nor the log", async () => {
         const log = createLoggerMock();
         const fetchMock = stubFetch(createModelResponse({ verdict: "allow", reason: "", matchedRuleIndexes: [] }));
         const promptPath = join(tmpdir(), "bitsocial-private-prompt-dir", "missing-prompt.md");
@@ -2349,9 +2349,9 @@ describe("Bitsocial AI moderation challenge package", () => {
             log
         });
 
-        expect(result.success).toBe(false);
+        expect(result).toEqual({ success: false, error: "AI moderation prompt file could not be read (ENOENT)" });
         expect(fetchMock).not.toHaveBeenCalled();
-        expect(log.error.mock.calls).toEqual([["AI moderation failed: %s", "ENOENT"]]);
+        expect(log.error.mock.calls).toEqual([["AI moderation failed: %s", "AI moderation prompt file could not be read (ENOENT)"]]);
     });
 
     it("logs file-system failures by error code so private cache and audit paths stay out of the log", async () => {
