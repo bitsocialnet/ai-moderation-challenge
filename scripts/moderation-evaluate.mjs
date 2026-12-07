@@ -4,6 +4,7 @@ import { tmpdir } from "node:os";
 import { resolve, join } from "node:path";
 import { pathToFileURL } from "node:url";
 import { createHash } from "node:crypto";
+import { format } from "node:util";
 import { createUsageReport, estimateCost, isInputSafetyBlockAttempt } from "./moderation-usage.mjs";
 
 const object = (value) => value && typeof value === "object" && !Array.isArray(value);
@@ -44,6 +45,13 @@ const getClassifierVerdict = (prediction) => {
     if (!canScoreModelOutcome(prediction)) return null;
     return prediction.googleDecision ? googleClassifierVerdict(prediction.googleDecision) : (prediction.classifierVerdict ?? null);
 };
+// The challenge logs only through the logger its host passes in. This run has no pkc instance, so errors go to
+// stderr and trace lines are dropped.
+const evaluationLog = Object.assign(() => {}, {
+    error: (...args) => console.error(format(...args)),
+    trace: () => {},
+    child: () => evaluationLog
+});
 const evaluatedFactories = new WeakSet();
 let evaluationActive = false;
 
@@ -545,6 +553,7 @@ export async function liveEvaluation(
             });
             const started = performance.now();
             const result = await challenge.getChallenge({
+                log: evaluationLog,
                 challengeIndex: 0,
                 challengeRequestMessage:
                     kind === "commentEdit"

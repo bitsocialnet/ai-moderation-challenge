@@ -6,14 +6,9 @@ import type { DecryptedChallengeRequestMessageTypeWithCommunityAuthor } from "@p
 import type { LocalCommunity } from "@pkcprotocol/pkc-js/dist/node/runtime/node/community/local-community.js";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import createChallenge from "../src/index.js";
-import { withChallengeFixture } from "./challenge-fixture.js";
+import { createLoggerMock, loggerMock, withChallengeFixture } from "./challenge-fixture.js";
 
 const ChallengeFileFactory = withChallengeFixture(createChallenge);
-
-const { loggerMock } = vi.hoisted(() => ({
-    loggerMock: Object.assign(vi.fn(), { error: vi.fn(), trace: vi.fn() })
-}));
-vi.mock("@pkcprotocol/pkc-logger", () => ({ default: () => loggerMock }));
 
 type MockFetch = ReturnType<typeof vi.fn>;
 
@@ -929,6 +924,7 @@ describe("Bitsocial AI moderation challenge package", () => {
                 : Promise.resolve({
                       ok: true,
                       status: 200,
+                      headers: new Headers(),
                       text: () => delayed(JSON.stringify({ choices: [{ message: { content: JSON.stringify(verdict) } }] }))
                   } as Response);
         });
@@ -2282,6 +2278,105 @@ describe("Bitsocial AI moderation challenge package", () => {
         expect(allowResult).toEqual({ success: false, error: "Rule 1" });
         expect(reviewResult).toEqual({ success: true });
         expect(fetchMock).toHaveBeenCalledTimes(1);
+    });
+
+    it("logs a shared branch-pair evaluation only through the logger of the branch that started it", async () => {
+        stubFetch(createModelResponse({ verdict: "review", reason: "Rule 1", matchedRuleIndexes: [0] }));
+        const challengeFile = ChallengeFileFactory({} as CommunityChallengeSetting);
+        const request = createCommentRequest("branch pair logger");
+        const allowLog = createLoggerMock();
+        const reviewLog = createLoggerMock();
+
+        await challengeFile.getChallenge({
+            challengeSettings: settings({ apiUrl: "https://provider.example/branch-pair-logger", branch: "allow" }),
+            challengeRequestMessage: request,
+            challengeIndex: 1,
+            community,
+            log: allowLog
+        });
+        const reviewResult = await challengeFile.getChallenge({
+            challengeSettings: settings({ apiUrl: "https://provider.example/branch-pair-logger", branch: "review" }),
+            challengeRequestMessage: request,
+            challengeIndex: 2,
+            community,
+            log: reviewLog
+        });
+
+        expect(reviewResult).toEqual({ success: true });
+        expect(allowLog.trace).toHaveBeenCalledWith("POST https://provider.example/branch-pair-logger request sent");
+        expect(reviewLog).not.toHaveBeenCalled();
+        expect(reviewLog.error).not.toHaveBeenCalled();
+        expect(reviewLog.trace).not.toHaveBeenCalled();
+        expect(reviewLog.child).not.toHaveBeenCalled();
+    });
+
+    it("tags the response line with the provider request id and keeps URL credentials out of the log", async () => {
+        const log = createLoggerMock();
+        stubFetch(
+            new Response(JSON.stringify({ output_text: JSON.stringify({ verdict: "allow", reason: "", matchedRuleIndexes: [] }) }), {
+                headers: { "content-type": "application/json", "x-request-id": "req_01.abc:DEF-9" }
+            })
+        );
+
+        const result = await ChallengeFileFactory({} as CommunityChallengeSetting).getChallenge({
+            challengeSettings: settings({ apiUrl: "https://url-user:url-pass@provider.example/v1/responses?key=url-secret-key" }),
+            challengeRequestMessage: createCommentRequest("provider request id tag"),
+            challengeIndex: 1,
+            community,
+            log
+        });
+
+        expect(result).toEqual({ success: true });
+        expect(log.child).toHaveBeenCalledTimes(1);
+        expect(log.child).toHaveBeenCalledWith({ tags: { providerRequestId: "req_01.abc:DEF-9" } });
+        expect(log.trace.mock.calls).toEqual([
+            ["POST https://provider.example/v1/responses request sent"],
+            ["POST https://provider.example/v1/responses response status: 200"]
+        ]);
+    });
+
+    it.each([
+        ["an id with unsafe characters", { "x-request-id": "req 1\u001b[31m" }],
+        ["an id longer than 128 characters", { "request-id": "a".repeat(129) }],
+        ["no request id header", {}]
+    ])("does not add a provider request id tag for %s", async (label, headers: Record<string, string>) => {
+        const log = createLoggerMock();
+        stubFetch(
+            new Response(JSON.stringify({ output_text: JSON.stringify({ verdict: "allow", reason: "", matchedRuleIndexes: [] }) }), {
+                headers
+            })
+        );
+
+        const result = await ChallengeFileFactory({} as CommunityChallengeSetting).getChallenge({
+            challengeSettings: settings(),
+            challengeRequestMessage: createCommentRequest(`untagged provider response: ${label}`),
+            challengeIndex: 1,
+            community,
+            log
+        });
+
+        expect(result).toEqual({ success: true });
+        expect(log.child).not.toHaveBeenCalled();
+        expect(log.trace).toHaveBeenCalledWith("POST https://provider.example/v1/responses response status: 200");
+    });
+
+    it("falls back to the request-id header when x-request-id is absent", async () => {
+        const log = createLoggerMock();
+        stubFetch(
+            new Response(JSON.stringify({ output_text: JSON.stringify({ verdict: "allow", reason: "", matchedRuleIndexes: [] }) }), {
+                headers: { "request-id": "req_fallback" }
+            })
+        );
+
+        await ChallengeFileFactory({} as CommunityChallengeSetting).getChallenge({
+            challengeSettings: settings(),
+            challengeRequestMessage: createCommentRequest("request-id header fallback"),
+            challengeIndex: 1,
+            community,
+            log
+        });
+
+        expect(log.child).toHaveBeenCalledWith({ tags: { providerRequestId: "req_fallback" } });
     });
 
     it("reuses the allow branch verdict when a new top-level post lands before the review branch", async () => {

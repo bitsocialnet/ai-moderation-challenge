@@ -114,6 +114,7 @@ describe("PKC paired moderation branches", () => {
             factory({
                 challengeSettings: { name, options: { ...options, branch, prompt }, pendingApproval: branch === "review" }
             }).getChallenge({
+                log: runtimeLog,
                 challengeIndex: 0,
                 community,
                 challengeRequestMessage: request

@@ -5,10 +5,7 @@ import type { CommunityChallengeSetting } from "@pkcprotocol/pkc-js/dist/node/co
 import type { DecryptedChallengeRequestMessageTypeWithCommunityAuthor } from "@pkcprotocol/pkc-js/dist/node/pubsub-messages/types.js";
 import type { LocalCommunity } from "@pkcprotocol/pkc-js/dist/node/runtime/node/community/local-community.js";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { withChallengeFixture } from "./challenge-fixture.js";
-
-const { loggerMock } = vi.hoisted(() => ({ loggerMock: Object.assign(vi.fn(), { error: vi.fn(), trace: vi.fn() }) }));
-vi.mock("@pkcprotocol/pkc-logger", () => ({ default: () => loggerMock }));
+import { loggerMock, withChallengeFixture } from "./challenge-fixture.js";
 
 const community = { address: "usage-test.bitsocial.net", rules: ["No spam"] } as unknown as LocalCommunity;
 const request = (content: string) =>
@@ -82,8 +79,9 @@ const readAudit = async (path: string) =>
         .split("\n")
         .map((line) => JSON.parse(line) as Record<string, unknown>);
 const capturedLogs = () =>
-    JSON.stringify([loggerMock.mock.calls, loggerMock.error.mock.calls, loggerMock.trace.mock.calls], (_key, value: unknown) =>
-        value instanceof Error ? { message: value.message, stack: value.stack } : value
+    JSON.stringify(
+        [loggerMock.mock.calls, loggerMock.error.mock.calls, loggerMock.trace.mock.calls, loggerMock.child.mock.calls],
+        (_key, value: unknown) => (value instanceof Error ? { message: value.message, stack: value.stack } : value)
     );
 
 let tempDir: string;

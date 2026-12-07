@@ -1,6 +1,6 @@
 {
     "name": "@bitsocial/ai-moderation-challenge",
-    "version": "0.5.2",
+    "version": "0.5.3",
     "description": "Bitsocial AI moderation challenge implementation for PKC",
     "keywords": [
         "bitsocial",
@@ -54,11 +54,13 @@
         "ai-workflow:test": "node --test scripts/__tests__/ai-workflow.node-test.mjs scripts/__tests__/agent-hooks.node-test.mjs"
     },
     "dependencies": {
-        "@pkcprotocol/pkc-logger": "0.1.0",
         "zod": "4.3.5"
     },
+    "peerDependencies": {
+        "@pkcprotocol/pkc-js": ">=0.0.171"
+    },
     "devDependencies": {
-        "@pkcprotocol/pkc-js": "0.0.171",
+        "@pkcprotocol/pkc-js": "0.0.172",
         "@release-it/conventional-changelog": "10.0.1",
         "@vitest/coverage-v8": "4.1.12",
         "esbuild": "0.28.1",

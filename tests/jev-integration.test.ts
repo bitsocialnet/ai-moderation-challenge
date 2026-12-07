@@ -10,8 +10,6 @@ import { withChallengeFixture } from "./challenge-fixture.js";
 
 const ChallengeFileFactory = withChallengeFixture(createChallenge);
 
-vi.mock("@pkcprotocol/pkc-logger", () => ({ default: () => Object.assign(vi.fn(), { error: vi.fn(), trace: vi.fn() }) }));
-
 const JEV_URL = "https://api.typesafe.ai/v1/systemone";
 const LUNA_URL = "https://api.openai.com/v1/responses";
 const GROK_URL = "https://api.x.ai/v1/chat/completions";

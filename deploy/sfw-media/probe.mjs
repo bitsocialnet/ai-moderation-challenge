@@ -5,6 +5,15 @@ import { execFileSync } from "node:child_process";
 import { mkdtempSync, readFileSync, rmSync } from "node:fs";
 import { resolve } from "node:path";
 import { pathToFileURL } from "node:url";
+import { format } from "node:util";
+
+// The challenge logs only through the logger its host passes in. The probe has no pkc instance, so errors go to
+// stderr and trace lines are dropped.
+const probeLog = Object.assign(() => {}, {
+    error: (...args) => console.error(format(...args)),
+    trace: () => {},
+    child: () => probeLog
+});
 
 const [address, previous] = process.argv.slice(2);
 if (!address || !previous) throw new Error("usage: node probe.mjs <board-address> <previous-install-dir>");
@@ -48,8 +57,9 @@ try {
                 options: { ...challenge.options, cachePath: audit + ".cache", auditLogPath: audit }
             };
             const branch = factory({ challengeSettings: settings });
-            branch.validateChallengeSettings?.({ challengeSettings: settings });
+            branch.validateChallengeSettings?.({ challengeSettings: settings, log: probeLog });
             const verdict = await branch.getChallenge({
+                log: probeLog,
                 challengeSettings: settings,
                 challengeRequestMessage: message,
                 community: {
