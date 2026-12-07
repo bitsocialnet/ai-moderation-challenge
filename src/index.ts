@@ -1481,8 +1481,7 @@ const getFallbackResult = ({
     log: Log;
 }): ChallengeResultInput => {
     const message = error instanceof Error ? error.message : "Unknown AI moderation error";
-    // A missing or unreadable promptPath fails here with Node's message, which contains the private path.
-    log.error("AI moderation failed: %s", isRecord(error) && typeof error.code === "string" ? getFileErrorLabel(error) : message);
+    log.error("AI moderation failed: %s", message);
 
     if (kind === "comment" && options.branch === "review") {
         return getSuccessResult({
@@ -1725,7 +1724,10 @@ const loadSystemPrompt = async (options: ParsedOptions, log: Log) => {
         if (options.promptUrl) {
             emitWarningOnce("BITSOCIAL_AI_MODERATION_PROMPT_PATH_PRECEDENCE", PROMPT_PATH_PRECEDENCE_WARNING);
         }
-        return readFile(expandPrivatePath(options.promptPath), "utf8");
+        // Node's message contains the resolved private path, and this error becomes the publisher's challenge error.
+        return readFile(expandPrivatePath(options.promptPath), "utf8").catch((error: unknown) => {
+            throw new Error(`AI moderation prompt file could not be read (${getFileErrorLabel(error)})`);
+        });
     }
     if (options.promptUrl) return loadRemotePrompt(options, log);
     emitWarningOnce("BITSOCIAL_AI_MODERATION_PUBLIC_PROMPT", PUBLIC_FALLBACK_PROMPT_WARNING);
