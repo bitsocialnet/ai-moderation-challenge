@@ -52,11 +52,14 @@ restoringBytes.writeUInt16LE(2000, 6);
 restoringBytes.writeUInt16LE(2000, 8);
 const restoringGif = asset("image/gif", restoringBytes);
 
-const largeFrames = (count: number, size: number) => {
+const largeFrames = (count: number, size: number, canvas = size) => {
     const large = frame(1);
     large.writeUInt16LE(size, 13);
     large.writeUInt16LE(size, 15);
-    return asset("image/gif", gif(...Array.from({ length: count }, () => large)));
+    const bytes = gif(...Array.from({ length: count }, () => large));
+    bytes.writeUInt16LE(canvas, 6);
+    bytes.writeUInt16LE(canvas, 8);
+    return asset("image/gif", bytes);
 };
 
 describe("reviewer images", () => {
@@ -96,7 +99,8 @@ describe("reviewer images", () => {
         ["GIF with many tiny frames that restore a large canvas", restoringGif, "too large to decode"],
         ["truncated GIF", asset("image/gif", gif().subarray(0, 13)), "could not be decoded"],
         ["huge GIF canvas", asset("image/gif", Buffer.concat([Buffer.from("GIF89a"), Buffer.alloc(7, 255)])), "too large to decode"],
-        ["GIF frame far larger than its canvas", largeFrames(1, 6000), "too large to decode"],
+        ["GIF frame larger than its canvas", largeFrames(1, 1000, 1), "extends past its canvas"],
+        ["GIF frame offset past its canvas", asset("image/gif", gif(frame(1, { x: 2 }))), "extends past its canvas"],
         ["GIF with an excessive decoding cost", largeFrames(40, 2800), "too large to decode"]
     ])("reports %s as unchecked", async (_name, media, message) => {
         await expect(getReviewerImages([media])).rejects.toThrow(message);

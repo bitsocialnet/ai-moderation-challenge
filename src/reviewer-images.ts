@@ -253,8 +253,9 @@ const sampleGif = async (bytes: Buffer, budget: Budget): Promise<ReviewerImage[]
     // Disposal 3 saves and restores the whole canvas, and every frame has a fixed setup cost however small it is.
     for (const frame of frames) {
         const area = frame.width * frame.height;
-        // Each frame is decoded in one go, so none may be larger than the largest canvas.
-        if (area > MAX_CANVAS_PIXELS) throw oversizedGif();
+        // Browsers can enlarge the canvas to show such a frame, so cropping it could hide what readers see.
+        if (frame.left + frame.width > width || frame.top + frame.height > height)
+            throw new UncheckableMediaError("a GIF frame extends past its canvas");
         const disposalCost = frame.disposal === 3 ? width * height * 2 : frame.disposal === 2 ? area : 0;
         budget.decodedPixels += FRAME_SETUP_PIXELS + area + disposalCost;
     }
