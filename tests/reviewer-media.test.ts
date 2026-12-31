@@ -41,7 +41,22 @@ const topRow = (base64: string) => {
 };
 const [WHITE, RED, GREEN, BLUE] = ["ffffff", "ff0000", "00ff00", "0000ff"];
 
+const withPngChunk = (name: string, data = "") => {
+    const bytes = Buffer.from(PNG, "base64");
+    const size = Buffer.alloc(4);
+    size.writeUInt32BE(data.length);
+    return asset("image/png", Buffer.concat([bytes.subarray(0, 33), size, Buffer.from(name + data), Buffer.alloc(4), bytes.subarray(33)]));
+};
+const restoringBytes = gif(...Array.from({ length: 100 }, () => frame(1, { disposal: 3 })));
+restoringBytes.writeUInt16LE(2000, 6);
+restoringBytes.writeUInt16LE(2000, 8);
+const restoringGif = asset("image/gif", restoringBytes);
+
 describe("reviewer images", () => {
+    it("does not mistake text metadata for animation", async () => {
+        await expect(getReviewerImages([withPngChunk("tEXt", "note\0acTL ANMF")])).resolves.toHaveLength(1);
+    });
+
     it("passes still images through untouched", async () => {
         expect(await getReviewerImages([png])).toEqual([{ mimeType: "image/png", data: PNG }]);
     });
@@ -65,7 +80,13 @@ describe("reviewer images", () => {
 
     it.each([
         ["video", asset("video/mp4", Buffer.from("video"), "video"), "cannot open video files"],
-        ["animated PNG", asset("image/png", Buffer.from("....acTL....")), "animated PNG or WebP"],
+        ["animated PNG", withPngChunk("acTL"), "animated PNG or WebP"],
+        [
+            "animated WebP",
+            asset("image/webp", Buffer.concat([Buffer.from("RIFF\0\0\0\0WEBPVP8X"), Buffer.from([10, 0, 0, 0, 2, ...Array(9).fill(0)])])),
+            "animated PNG or WebP"
+        ],
+        ["GIF with many tiny frames that restore a large canvas", restoringGif, "too large to decode"],
         ["truncated GIF", asset("image/gif", gif().subarray(0, 13)), "could not be decoded"],
         ["huge GIF canvas", asset("image/gif", Buffer.concat([Buffer.from("GIF89a"), Buffer.alloc(7, 255)])), "too large to decode"],
         [

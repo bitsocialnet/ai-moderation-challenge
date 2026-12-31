@@ -8,6 +8,7 @@ export const MAX_GIF_FRAMES = 8;
 const MAX_CANVAS_PIXELS = 8_000_000;
 // Shared by every GIF in a publication, so a small file cannot expand into minutes of decoding or gigabytes of frames.
 const MAX_DECODED_PIXELS = 250_000_000;
+const FRAME_SETUP_PIXELS = 4_096;
 const MAX_SAMPLED_PIXELS = 32_000_000;
 
 export type ReviewerImage = { mimeType: string; data: string };
@@ -237,8 +238,12 @@ const sampleGif = async (bytes: Buffer, budget: Budget): Promise<ReviewerImage[]
         Array.from({ length: count }, (_, i) => (count === 1 ? 0 : Math.round((i * (frames.length - 1)) / (count - 1))))
     );
     budget.sampledPixels += sampled.size * width * height;
-    // Every frame costs at least its own pixels, and clearing or restoring touches the same area again.
-    budget.decodedPixels += frames.reduce((sum, frame) => sum + frame.width * frame.height * (frame.disposal >= 2 ? 2 : 1), 0);
+    // Disposal 3 saves and restores the whole canvas, and every frame has a fixed setup cost however small it is.
+    for (const frame of frames) {
+        const area = frame.width * frame.height;
+        const disposalCost = frame.disposal === 3 ? width * height * 2 : frame.disposal === 2 ? area : 0;
+        budget.decodedPixels += FRAME_SETUP_PIXELS + area + disposalCost;
+    }
     if (budget.sampledPixels > MAX_SAMPLED_PIXELS || budget.decodedPixels > MAX_DECODED_PIXELS) throw oversizedGif();
 
     const canvas = Buffer.alloc(width * height * 3, 255);
@@ -259,8 +264,23 @@ const sampleGif = async (bytes: Buffer, budget: Budget): Promise<ReviewerImage[]
     return images;
 };
 
-const isAnimated = (bytes: Buffer, mimeType: string) =>
-    mimeType === "image/png" ? bytes.includes("acTL") : mimeType === "image/webp" && bytes.includes("ANMF");
+// Walks real chunk boundaries: the same letters inside pixel data or a text chunk do not make a file animated.
+const isAnimated = (bytes: Buffer, mimeType: string) => {
+    const png = mimeType === "image/png";
+    if (!png && mimeType !== "image/webp") return false;
+    let offset = png ? 8 : 12;
+    while (offset + 8 <= bytes.length) {
+        const size = png ? bytes.readUInt32BE(offset) : bytes.readUInt32LE(offset + 4);
+        const nameOffset = png ? offset + 4 : offset;
+        const name = bytes.toString("latin1", nameOffset, nameOffset + 4);
+        if (name === "acTL" || name === "ANMF") return true;
+        if (name === "VP8X" && (bytes[offset + 8] ?? 0) & 2) return true;
+        // An animated PNG declares itself before its first image data.
+        if (name === "IDAT") return false;
+        offset += png ? size + 12 : size + (size % 2) + 8;
+    }
+    return false;
+};
 
 export const getReviewerImages = async (media: MediaAsset[]): Promise<ReviewerImage[]> => {
     const budget: Budget = { decodedPixels: 0, sampledPixels: 0 };
