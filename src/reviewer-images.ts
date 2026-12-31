@@ -1,4 +1,4 @@
-import { crc32, deflateSync } from "node:zlib";
+import { deflateSync } from "node:zlib";
 import { setImmediate as yieldToEventLoop } from "node:timers/promises";
 import type { MediaAsset } from "./media.js";
 
@@ -206,6 +206,18 @@ const clearFrame = (canvas: Buffer, canvasWidth: number, canvasHeight: number, f
         canvas.fill(255, (y * canvasWidth + left) * 3, (y * canvasWidth + right) * 3);
 };
 
+const CRC_TABLE = Uint32Array.from({ length: 256 }, (_, value) => {
+    for (let bit = 0; bit < 8; bit++) value = value & 1 ? 0xedb88320 ^ (value >>> 1) : value >>> 1;
+    return value;
+});
+
+// zlib.crc32 needs Node 22.2, and this package supports every Node 22.
+const crc32 = (bytes: Buffer) => {
+    let crc = 0xffffffff;
+    for (const byte of bytes) crc = CRC_TABLE[(crc ^ byte) & 255]! ^ (crc >>> 8);
+    return (crc ^ 0xffffffff) >>> 0;
+};
+
 const pngChunk = (type: string, data: Buffer) => {
     const chunk = Buffer.alloc(data.length + 12);
     chunk.writeUInt32BE(data.length, 0);
@@ -241,6 +253,8 @@ const sampleGif = async (bytes: Buffer, budget: Budget): Promise<ReviewerImage[]
     // Disposal 3 saves and restores the whole canvas, and every frame has a fixed setup cost however small it is.
     for (const frame of frames) {
         const area = frame.width * frame.height;
+        // Each frame is decoded in one go, so none may be larger than the largest canvas.
+        if (area > MAX_CANVAS_PIXELS) throw oversizedGif();
         const disposalCost = frame.disposal === 3 ? width * height * 2 : frame.disposal === 2 ? area : 0;
         budget.decodedPixels += FRAME_SETUP_PIXELS + area + disposalCost;
     }

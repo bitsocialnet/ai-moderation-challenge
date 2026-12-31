@@ -52,6 +52,13 @@ restoringBytes.writeUInt16LE(2000, 6);
 restoringBytes.writeUInt16LE(2000, 8);
 const restoringGif = asset("image/gif", restoringBytes);
 
+const largeFrames = (count: number, size: number) => {
+    const large = frame(1);
+    large.writeUInt16LE(size, 13);
+    large.writeUInt16LE(size, 15);
+    return asset("image/gif", gif(...Array.from({ length: count }, () => large)));
+};
+
 describe("reviewer images", () => {
     it("does not mistake text metadata for animation", async () => {
         await expect(getReviewerImages([withPngChunk("tEXt", "note\0acTL ANMF")])).resolves.toHaveLength(1);
@@ -89,21 +96,8 @@ describe("reviewer images", () => {
         ["GIF with many tiny frames that restore a large canvas", restoringGif, "too large to decode"],
         ["truncated GIF", asset("image/gif", gif().subarray(0, 13)), "could not be decoded"],
         ["huge GIF canvas", asset("image/gif", Buffer.concat([Buffer.from("GIF89a"), Buffer.alloc(7, 255)])), "too large to decode"],
-        [
-            "GIF with an excessive decoding cost",
-            asset(
-                "image/gif",
-                gif(
-                    ...Array.from({ length: 10 }, () => {
-                        const large = frame(1);
-                        large.writeUInt16LE(6000, 13);
-                        large.writeUInt16LE(6000, 15);
-                        return large;
-                    })
-                )
-            ),
-            "too large to decode"
-        ]
+        ["GIF frame far larger than its canvas", largeFrames(1, 6000), "too large to decode"],
+        ["GIF with an excessive decoding cost", largeFrames(40, 2800), "too large to decode"]
     ])("reports %s as unchecked", async (_name, media, message) => {
         await expect(getReviewerImages([media])).rejects.toThrow(message);
     });
