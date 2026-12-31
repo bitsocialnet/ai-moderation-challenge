@@ -985,7 +985,7 @@ describe("Bitsocial AI moderation challenge package", () => {
     it("fails closed when triage requests review and the primary reviewer is unavailable", async () => {
         const fetchMock = stubFetch(
             createModelResponse({ verdict: "review", reason: "possible violation", matchedRuleIndexes: [0] }),
-            createRawResponse(JSON.stringify({ error: "reviewer unavailable" }), 503)
+            ...Array.from({ length: 3 }, () => createRawResponse(JSON.stringify({ error: "reviewer unavailable" }), 503))
         );
         const challengeFile = ChallengeFileFactory({} as CommunityChallengeSetting);
         const request = createCommentRequest("cascade reviewer outage payload");
@@ -1021,10 +1021,11 @@ describe("Bitsocial AI moderation challenge package", () => {
         expect(reviewResult).toEqual({
             success: true,
             commentUpdate: {
-                reason: "[AI moderation](https://bitsocial.net/projects/ai-moderation-challenge) sent this post to the mod queue because the moderation service was temporarily unavailable, so manual review is required"
+                reason: "[AI moderation](https://bitsocial.net/projects/ai-moderation-challenge) sent this post to the mod queue because the moderation service was temporarily unavailable and could not check it, so manual review is required"
             }
         });
-        expect(fetchMock).toHaveBeenCalledTimes(2);
+        // Triage once, then the reviewer with its two retries.
+        expect(fetchMock).toHaveBeenCalledTimes(4);
     });
 
     it("retains the triage model identity when cached provider metadata omits the model", async () => {
@@ -1333,7 +1334,7 @@ describe("Bitsocial AI moderation challenge package", () => {
         expect(reviewResult).toEqual({
             success: true,
             commentUpdate: {
-                reason: "[AI moderation](https://bitsocial.net/projects/ai-moderation-challenge) sent this post to the mod queue because the moderation service was temporarily unavailable, so manual review is required"
+                reason: "[AI moderation](https://bitsocial.net/projects/ai-moderation-challenge) sent this post to the mod queue because the moderation service was temporarily unavailable and could not check it, so manual review is required"
             }
         });
         expect(fetchMock).toHaveBeenCalledTimes(1);
@@ -2540,7 +2541,7 @@ describe("Bitsocial AI moderation challenge package", () => {
         expect(reviewResult).toEqual({
             success: true,
             commentUpdate: {
-                reason: "[AI moderation](https://bitsocial.net/projects/ai-moderation-challenge) sent this post to the mod queue because the moderation service was temporarily unavailable, so manual review is required"
+                reason: "[AI moderation](https://bitsocial.net/projects/ai-moderation-challenge) sent this post to the mod queue because the moderation service was temporarily unavailable and could not check it, so manual review is required"
             }
         });
         expect(fetchMock).toHaveBeenCalledTimes(1);
@@ -2657,7 +2658,7 @@ describe("Bitsocial AI moderation challenge package", () => {
         expect(reviewResult).toEqual({
             success: true,
             commentUpdate: {
-                reason: "[AI moderation](https://bitsocial.net/projects/ai-moderation-challenge) sent this reply to the mod queue because the moderation service was temporarily unavailable, so manual review is required"
+                reason: "[AI moderation](https://bitsocial.net/projects/ai-moderation-challenge) sent this reply to the mod queue because the moderation service was temporarily unavailable and could not check it, so manual review is required"
             }
         });
         expect(fetchMock).toHaveBeenCalledTimes(2);

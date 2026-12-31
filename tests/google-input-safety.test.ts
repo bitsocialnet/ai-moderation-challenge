@@ -153,7 +153,12 @@ describe("Google input safety blocks", () => {
         expect(entry.attempts[0]).not.toHaveProperty("providerInputSafetyBlock");
     });
 
-    it("does not clear a Google text triage safety hold with another model", async () => {
+    it("lets the reviewer decide after a Google text triage safety block", async () => {
+        fetchMock.mockImplementation(async (url) =>
+            url === "https://api.openai.com/v1/responses"
+                ? new Response(JSON.stringify({ output_text: JSON.stringify({ verdict: "allow" }) }))
+                : new Response(JSON.stringify({ error: { code: "prohibited_content" } }), { status: 400 })
+        );
         const result = await run({
             options: {
                 inspectMedia: "false",
@@ -166,8 +171,9 @@ describe("Google input safety blocks", () => {
                 triageApiKey: "private-triage-key"
             }
         });
-        expect(result).toHaveProperty("commentUpdate.reason", expect.stringContaining("Google Decisions provider blocked"));
-        expect(fetchMock).toHaveBeenCalledTimes(1);
+        // The review branch does not take a post the reviewer allowed.
+        expect(result.success).toBe(false);
+        expect(fetchMock).toHaveBeenCalledTimes(2);
         expect(loadMedia).not.toHaveBeenCalled();
     });
 

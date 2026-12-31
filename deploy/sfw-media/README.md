@@ -1,6 +1,6 @@
 # SFW media router (Bitsocial main node)
 
-Bitsocial's SFW boards run two AI moderation branches (`allow` and `review`) whose challenge `path` points at `router.mjs` in an install folder under `/root/.local/share/bitsocial/sfw-media-<hash>/`. The router sends posts with media to inspect to the Google Decisions build of this repository (`google.mjs`) and all other posts to the published package's text moderation in `../challenges/@bitsocial/ai-moderation-challenge/`. Which posts count as media comes from `src/media-targets.ts`, bundled as `media-targets.mjs`.
+Bitsocial's SFW boards run two AI moderation branches (`allow` and `review`) whose challenge `path` points at `router.mjs` in an install folder under `/root/.local/share/bitsocial/sfw-media-<hash>/`. The router sends posts with media to inspect to this repository's media build (`google.mjs`), where Google Decisions can post them and only the board's own reviewer can hold them, and all other posts to the published package's text moderation in `../challenges/@bitsocial/ai-moderation-challenge/`. Which posts count as media comes from `src/media-targets.ts`, bundled as `media-targets.mjs`.
 
 Each deploy is a new folder named after a hash of all its files (`google.mjs`, `router.mjs`, `media-targets.mjs` and the deploy scripts), so any change gives a new `path` and the daemon imports fresh modules. Folders up to `sfw-media-f04dbd86` were named after the `google.mjs` hash alone.
 

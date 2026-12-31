@@ -184,27 +184,6 @@ describe("Google Decisions media challenge", () => {
         expect(JSON.parse(fetchMock.mock.calls[0][1].body).input).toHaveLength(3);
     });
 
-    it("holds a detected violation in the review branch without consulting Jev or a text-only reviewer", async () => {
-        fetchMock.mockImplementation(async () => response(0.99));
-        const result = await run({
-            branch: "review",
-            options: {
-                apiFormat: "chat-completions",
-                apiUrl: "https://api.x.ai/v1/chat/completions",
-                model: "reviewer",
-                triageApiFormat: "google-decisions",
-                triageModel: "gemini-decision-1",
-                triageApiKey: "google-triage-key",
-                jevMode: "triage",
-                jevApiKey: "jev-secret"
-            }
-        });
-        expect(result.success).toBe(true);
-        expect(result).toHaveProperty("commentUpdate.reason", expect.stringContaining("mod queue"));
-        expect(fetchMock).toHaveBeenCalledTimes(1);
-        expect(fetchMock.mock.calls[0][0]).toBe(endpoint);
-    });
-
     it("lets uncertain media decisions post on the allow branch", async () => {
         fetchMock.mockImplementation(async () => response(0.2));
         expect(await run()).toEqual({ success: true });
@@ -268,23 +247,6 @@ describe("Google Decisions media challenge", () => {
         expect(result).toHaveProperty("commentUpdate.reason", expect.stringContaining("could not be inspected"));
         expect(loadMedia).not.toHaveBeenCalled();
         expect(fetchMock).not.toHaveBeenCalled();
-    });
-
-    it("never falls back to text-only approval after a Google media safety block", async () => {
-        fetchMock.mockResolvedValue(new Response(JSON.stringify({ error: { code: "safety" } }), { status: 400 }));
-        const result = await run({
-            branch: "review",
-            options: {
-                apiFormat: "responses",
-                apiUrl: "https://api.openai.com/v1/responses",
-                model: "text-reviewer",
-                triageApiFormat: "google-decisions",
-                triageModel: "gemini-decision-1",
-                triageApiKey: "triage-key"
-            }
-        });
-        expect(result).toHaveProperty("commentUpdate.reason", expect.stringContaining("Google Decisions provider blocked"));
-        expect(fetchMock).toHaveBeenCalledTimes(1);
     });
 
     it("re-fetches media before cache reuse and reevaluates changed bytes at the same URL", async () => {

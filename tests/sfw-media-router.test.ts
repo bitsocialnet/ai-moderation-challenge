@@ -33,15 +33,19 @@ it("passes factory settings to both router branches when pkc-js supplies only ru
             `
             export default ({challengeSettings}) => ({
                 validateChallengeSettings() {
-                    if (challengeSettings.options.apiKey !== "fixture-key") throw Error("Media settings were lost");
+                    const { apiKey, model, triageApiKey, triageModel, jevMode } = challengeSettings.options;
+                    if (apiKey !== "reviewer-key" || model !== "text-model") throw Error("The reviewer was replaced");
+                    if (triageApiKey !== "fixture-key" || triageModel !== "gemini-decision-1" || jevMode) throw Error("Media settings were lost");
                 },
-                getChallenge: () => challengeSettings.options.apiFormat
+                getChallenge: () => challengeSettings.options.triageApiFormat
             });
         `
         );
 
         const { default: factory } = await import(pathToFileURL(join(router, "router.mjs")).href);
-        const challenge = factory({ challengeSettings: { options: { model: "text-model" } } });
+        const challenge = factory({
+            challengeSettings: { options: { model: "text-model", apiKey: "reviewer-key", triageModel: "gpt-6-luna", jevMode: "triage" } }
+        });
         expect(() => challenge.validateChallengeSettings({ challengeIndex: 0, community: {} })).not.toThrow();
         expect(await challenge.getChallenge({ challengeRequestMessage: { comment: { content: "text" } } })).toBe("text-model");
         expect(await challenge.getChallenge({ challengeRequestMessage: { comment: { link: "https://example.test/image" } } })).toBe(
