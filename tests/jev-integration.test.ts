@@ -267,7 +267,7 @@ describe("Jev moderation integration", () => {
     });
 
     it("does not approve an unavailable cascade and preserves manual review for new comments", async () => {
-        const fetchMock = stubFetch(json({}, 503), json({}, 503), json({}, 503));
+        const fetchMock = stubFetch(...Array.from({ length: 5 }, () => json({}, 503)));
         const publication = request();
 
         await expect(evaluate({ jevMode: "triage" }, publication)).resolves.toMatchObject({ success: false });
@@ -275,16 +275,21 @@ describe("Jev moderation integration", () => {
             success: true,
             commentUpdate: { reason: expect.stringContaining("temporarily unavailable") }
         });
-        expect(fetchMock).toHaveBeenCalledTimes(3);
+        // Jev and Luna once, then the reviewer with its two retries.
+        expect(fetchMock).toHaveBeenCalledTimes(5);
     });
 
     it.each(["review", "unavailable"])("keeps content edits rejected for both branches when the cascade is %s", async (result) => {
-        const fetchMock = stubFetch(json({}, 503), luna("review"), result === "review" ? grok("review") : json({}, 503));
+        const fetchMock = stubFetch(
+            json({}, 503),
+            luna("review"),
+            ...(result === "review" ? [grok("review")] : [json({}, 503), json({}, 503), json({}, 503)])
+        );
         const publication = request("commentEdit");
 
         await expect(evaluate({ jevMode: "triage" }, publication)).resolves.toMatchObject({ success: false });
         await expect(evaluate({ jevMode: "triage", branch: "review" }, publication, true)).resolves.toMatchObject({ success: false });
-        expect(fetchMock).toHaveBeenCalledTimes(3);
+        expect(fetchMock).toHaveBeenCalledTimes(result === "review" ? 3 : 5);
     });
 
     it("does not await shadow decisions or let their disagreement change moderation", async () => {

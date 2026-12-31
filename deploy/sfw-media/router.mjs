@@ -20,24 +20,19 @@ function hasMedia(request) {
     }
 }
 
+// Google checks media first and may post it. Only the board's own reviewer can hold a post, so its settings stay as they are.
 function googleSettings(settings) {
     const options = { ...settings.options };
     for (const key of Object.keys(options)) {
-        if (/^(jev|triage)/.test(key) || ["fallbackModel", "reasoningEffort"].includes(key)) delete options[key];
+        if (/^(jev|triage)/.test(key)) delete options[key];
     }
     Object.assign(options, {
-        apiUrl: "https://generativelanguage.googleapis.com/v1beta/decisions",
-        model: "gemini-decision-1",
-        apiFormat: "google-decisions",
         inspectMedia: "true",
         googleMaxReviewProbability: "0.10",
-        lunaStillImageReview: "true",
-        triageApiKey: settings.options.triageApiKey,
-        triageApiUrl: settings.options.triageApiUrl,
-        triageApiFormat: settings.options.triageApiFormat,
-        triageModel: settings.options.triageModel,
-        triageReasoningEffort: settings.options.triageReasoningEffort,
-        apiKey: readFileSync(new URL("./google.key", import.meta.url), "utf8").trim()
+        triageApiUrl: "https://generativelanguage.googleapis.com/v1beta/decisions",
+        triageModel: "gemini-decision-1",
+        triageApiFormat: "google-decisions",
+        triageApiKey: readFileSync(new URL("./google.key", import.meta.url), "utf8").trim()
     });
     return { ...settings, options };
 }

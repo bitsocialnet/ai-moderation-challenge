@@ -223,22 +223,22 @@ describe("Jev text triage with Google Decisions primary", () => {
     });
 
     it.each(["allow", "review"] as const)("fails closed on the %s branch after both text providers fail", async (branch) => {
-        fetchMock.mockResolvedValueOnce(json({}, 503)).mockResolvedValueOnce(json({}, 503));
+        fetchMock.mockImplementation(async () => json({}, 503));
         const result = await run({ branch });
         expect(result).toMatchObject(
             branch === "review"
                 ? { success: true, commentUpdate: { reason: expect.stringContaining("temporarily unavailable") } }
                 : { success: false }
         );
-        expect(routes()).toEqual([JEV_URL, GOOGLE_URL]);
+        expect(routes()).toEqual([JEV_URL, GOOGLE_URL, GOOGLE_URL, GOOGLE_URL]);
     });
 
     it.each(["http", "malformed", "network"])("rejects a content edit after a Google text %s failure", async (failure) => {
-        fetchMock.mockResolvedValueOnce(jev(0.2)).mockImplementationOnce(async () => unavailable(failure));
+        fetchMock.mockResolvedValueOnce(jev(0.2)).mockImplementation(async () => unavailable(failure));
         const result = await run({ edit: true, branch: "review" });
         expect(result.success).toBe(false);
         expect(result).not.toHaveProperty("commentUpdate");
-        expect(routes()).toEqual([JEV_URL, GOOGLE_URL]);
+        expect(routes()).toEqual([JEV_URL, GOOGLE_URL, GOOGLE_URL, GOOGLE_URL]);
     });
 
     it("can disable Jev and use Google directly for text without requesting its credential", async () => {
@@ -357,16 +357,6 @@ describe("alternative Jev / Google triage / text reviewer topology", () => {
         fetchMock.mockResolvedValueOnce(jev(0.2)).mockResolvedValueOnce(google({ review: 0.01 }));
         expect(await run({ options: alternativeOptions })).toEqual({ success: true });
         expect(routes()).toEqual([JEV_URL, GOOGLE_URL]);
-    });
-
-    it.each(["violation", "provider-failure"])("keeps media %s at Google without a text reviewer override", async (failure) => {
-        fetchMock.mockResolvedValue(failure === "provider-failure" ? json({}, 503) : google({ review: 0.99, hasMedia: true }));
-        expect(await run({ branch: "review", options: alternativeOptions, publication: { link: MEDIA_URL } })).toMatchObject({
-            success: true,
-            commentUpdate: { reason: expect.any(String) }
-        });
-        expect(routes()).toEqual([GOOGLE_URL]);
-        expect(await audit()).toMatchObject({ attempts: [{ stage: "triage" }] });
     });
 });
 
