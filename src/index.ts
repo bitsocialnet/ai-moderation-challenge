@@ -71,6 +71,8 @@ const JEV_REQUEST_TIMEOUT_MS = 2_000;
 // Reasoning reviewers can need more time than the fast first-pass gate to return a verdict.
 const REVIEWER_REQUEST_TIMEOUT_MS = 90_000;
 const REVIEWER_RETRY_DELAYS_MS = [500, 1_500];
+// Each reviewer gets less time when several are configured, so a hanging one does not use up the publisher's wait.
+const REVIEWER_WITH_BACKUPS_TIMEOUT_MS = 60_000;
 const MAX_PROMPT_URL_BYTES = 64 * 1024;
 const MAX_REMOTE_PROMPT_CACHE_ENTRIES = 256;
 
@@ -217,6 +219,14 @@ const optionInputs = [
         default: "",
         description: "Optional reasoning effort for the primary model",
         placeholder: "high"
+    },
+    {
+        option: "backupReviewers",
+        label: "Backup reviewers",
+        default: "",
+        description:
+            "Private JSON array of providers asked in order when the primary model fails or refuses: apiUrl, apiFormat, apiKey, model, reasoningEffort",
+        placeholder: '[{"apiUrl":"https://api.openai.com/v1/responses","apiFormat":"responses","apiKey":"sk-...","model":"gpt-6.2-sol"}]'
     },
     {
         option: "triageApiUrl",
@@ -533,7 +543,7 @@ type ProviderAttempt = {
     elapsedMs: number;
     status: "ok" | "error" | "blocked";
     httpStatus?: number;
-    errorKind?: "http" | "timeout" | "invalid-response" | "network" | "input-safety";
+    errorKind?: "http" | "timeout" | "invalid-response" | "network" | "input-safety" | "refusal";
     providerInputSafetyBlock?: GoogleInputSafetyCode;
     usage?: ProviderUsage;
     verdict?: "allow" | "review";
@@ -551,6 +561,7 @@ type ProviderConfig = {
     fallbackModel?: string;
     reasoningEffort?: ReasoningEffort;
     googleMaxReviewProbability?: number;
+    timeoutMs?: number;
 };
 
 const getJevProvider = (options: ParsedOptions): ProviderConfig => ({
@@ -571,6 +582,16 @@ const getReviewerProvider = (options: ParsedOptions): ProviderConfig => ({
     reasoningEffort: options.reasoningEffort,
     googleMaxReviewProbability: options.googleMaxReviewProbability
 });
+
+// In the order they are asked: the primary reviewer, then each configured backup.
+const getReviewerProviders = (options: ParsedOptions): ProviderConfig[] => {
+    const primary = getReviewerProvider(options);
+    if (!options.backupReviewers?.length) return [primary];
+    return [primary, ...options.backupReviewers.map((backup): ProviderConfig => ({ stage: "reviewer", ...backup }))].map((provider) => ({
+        ...provider,
+        timeoutMs: REVIEWER_WITH_BACKUPS_TIMEOUT_MS
+    }));
+};
 
 const getTriageProvider = (options: ParsedOptions): ProviderConfig | undefined =>
     options.triageModel
@@ -928,12 +949,15 @@ const createAuditEntry = ({
     providerStage?: ProviderStage;
     attempts?: ProviderAttempt[];
 }) => {
+    const reviewer =
+        getReviewerProviders(options).find(({ model, fallbackModel }) => providerModel === model || providerModel === fallbackModel) ??
+        getReviewerProvider(options);
     const provider =
         providerStage === "jev"
             ? getJevProvider(options)
             : providerStage === "triage"
-              ? (getTriageProvider(options) ?? getReviewerProvider(options))
-              : getReviewerProvider(options);
+              ? (getTriageProvider(options) ?? reviewer)
+              : reviewer;
     const resolvedProviderModel = providerModel ?? provider.model;
     return {
         version: 1,
@@ -956,8 +980,8 @@ const createAuditEntry = ({
                       apiFormat: provider.apiFormat,
                       model: resolvedProviderModel,
                       ...(provider.reasoningEffort ? { reasoningEffort: provider.reasoningEffort } : {}),
-                      ...(provider.stage === "reviewer" && resolvedProviderModel !== provider.model
-                          ? { fallbackFromModel: provider.model }
+                      ...(provider.stage === "reviewer" && resolvedProviderModel !== options.model
+                          ? { fallbackFromModel: options.model }
                           : {})
                   },
         promptHash,
@@ -1475,6 +1499,8 @@ const getBypassResult = (options: ParsedOptions): ChallengeResultInput => {
 
 const MODERATION_UNAVAILABLE_REASON =
     "the moderation service was temporarily unavailable and could not check it, so manual review is required";
+const MODERATION_REFUSED_REASON =
+    "an AI reviewer refused to assess its content and no other reviewer could check it, so manual review is required";
 
 const getFallbackResult = ({
     kind,
@@ -1502,7 +1528,9 @@ const getFallbackResult = ({
             reason:
                 error instanceof UncheckableMediaError
                     ? `it could not be checked (${error.detail}), so manual review is required`
-                    : MODERATION_UNAVAILABLE_REASON,
+                    : isReviewerRefusal(error)
+                      ? MODERATION_REFUSED_REASON
+                      : MODERATION_UNAVAILABLE_REASON,
             targetKind,
             matchedRuleIndexes: undefined,
             communityContext
@@ -1895,6 +1923,60 @@ class GoogleInputSafetyError extends AiModerationApiError {
     }
 }
 
+// The provider answered but would not judge this content. Another provider may, and the account is fine.
+class ProviderRefusalError extends Error {
+    constructor() {
+        super("AI moderation provider refused to assess the content");
+        this.name = "ProviderRefusalError";
+    }
+}
+
+class ReviewersFailedError extends Error {
+    constructor(readonly failures: { model: string; error: unknown }[]) {
+        const getMessage = (error: unknown) => (error instanceof Error ? error.message : "Unknown AI moderation error");
+        super(`Every AI moderation reviewer failed: ${failures.map(({ model, error }) => `${model}: ${getMessage(error)}`).join("; ")}`);
+        this.name = "ReviewersFailedError";
+    }
+}
+
+const isReviewerRefusal = (error: unknown): boolean =>
+    error instanceof ProviderRefusalError ||
+    (error instanceof ReviewersFailedError && error.failures.some((failure) => isReviewerRefusal(failure.error)));
+
+const REFUSAL_ERROR_CODES: ReadonlySet<unknown> = new Set(["content_filter", "content_policy_violation", "invalid_prompt"]);
+// xAI refuses content with the same 403 and "permission-denied" code it uses for a blocked key or exhausted credits, so
+// only the text tells them apart.
+const REFUSAL_MESSAGE_PATTERN =
+    /^i['\u2019]m sorry, (?:but )?i can(?:['\u2019]t|not) |content violates usage guidelines|SAFETY_CHECK_TYPE_/i;
+
+const isRefusalErrorBody = (responseText: string) => {
+    let data: unknown;
+    try {
+        data = JSON.parse(responseText);
+    } catch {
+        return false;
+    }
+    if (!isRecord(data)) return false;
+    const { code, message } = isRecord(data.error) ? data.error : { code: data.code, message: data.error };
+    return REFUSAL_ERROR_CODES.has(code) || (typeof message === "string" && REFUSAL_MESSAGE_PATTERN.test(message));
+};
+
+// A refusal can also arrive as a successful response that carries no verdict.
+const isRefusalResponse = (data: unknown) => {
+    if (!isRecord(data)) return false;
+    if (isRecord(data.incomplete_details) && data.incomplete_details.reason === "content_filter") return true;
+    const choices = Array.isArray(data.choices) ? data.choices.filter(isRecord) : [];
+    const output = Array.isArray(data.output) ? data.output.filter(isRecord) : [];
+    return (
+        // Google adds its own reason, as in "content_filter: PROHIBITED_CONTENT".
+        choices.some(
+            ({ finish_reason, message }) =>
+                (typeof finish_reason === "string" && finish_reason.startsWith("content_filter")) ||
+                (isRecord(message) && typeof message.refusal === "string" && message.refusal.length > 0)
+        ) || output.some(({ content }) => Array.isArray(content) && content.some((item) => isRecord(item) && item.type === "refusal"))
+    );
+};
+
 // A provider URL can carry a key in its query or userinfo, and these lines are readable through pkc.getLogs.
 const getLoggableUrl = (url: string) => {
     const { origin, pathname } = new URL(url);
@@ -1927,11 +2009,12 @@ const postJson = async ({
     // Self-hosted endpoints can run without a key; only send authorization when one is configured.
     const abortController = new AbortController();
     const timeoutMs =
-        provider.stage === "jev"
+        provider.timeoutMs ??
+        (provider.stage === "jev"
             ? JEV_REQUEST_TIMEOUT_MS
             : provider.stage === "triage"
               ? TRIAGE_REQUEST_TIMEOUT_MS
-              : REVIEWER_REQUEST_TIMEOUT_MS;
+              : REVIEWER_REQUEST_TIMEOUT_MS);
     const timeoutError = new Error(`AI moderation ${provider.stage} request timed out after ${timeoutMs / 1000} seconds`);
     const timeout = setTimeout(() => abortController.abort(timeoutError), timeoutMs);
     timeout.unref?.();
@@ -1978,6 +2061,7 @@ const postJson = async ({
             const code = getGoogleInputSafetyCode(data);
             if (code) throw new GoogleInputSafetyError(code);
         }
+        if (provider.apiFormat !== "google-decisions" && isRefusalErrorBody(responseText)) throw new ProviderRefusalError();
         // Provider bodies can echo private inputs or credentials; retain only allowlisted codes and status.
         throw new AiModerationApiError(response.status, `AI moderation API error (${response.status})`);
     }
@@ -2032,6 +2116,7 @@ const extractResponseText = (responseBody: unknown): string | undefined => {
 };
 
 const parseModelResponse = (data: unknown) => {
+    if (isRefusalResponse(data)) throw new ProviderRefusalError();
     const outputText = extractResponseText(data);
     if (!outputText) {
         throw new Error("AI moderation response did not include output text");
@@ -2206,13 +2291,15 @@ const measureProviderRequest = async <T extends { verdict: "allow" | "review" }>
             throw error;
         }
         attempt.errorKind =
-            error instanceof AiModerationApiError
-                ? "http"
-                : error instanceof Error && error.message.includes("timed out")
-                  ? "timeout"
-                  : received || (attempt.httpStatus !== undefined && attempt.httpStatus >= 200 && attempt.httpStatus < 300)
-                    ? "invalid-response"
-                    : "network";
+            error instanceof ProviderRefusalError
+                ? "refusal"
+                : error instanceof AiModerationApiError
+                  ? "http"
+                  : error instanceof Error && error.message.includes("timed out")
+                    ? "timeout"
+                    : received || (attempt.httpStatus !== undefined && attempt.httpStatus >= 200 && attempt.httpStatus < 300)
+                      ? "invalid-response"
+                      : "network";
         throw error;
     } finally {
         attempt.elapsedMs = Math.round(performance.now() - started);
@@ -2397,12 +2484,17 @@ const requestProviderVerdictOnce = async ({
 const isRetryableReviewerFailure = (error: unknown, attempt: ProviderAttempt | undefined) =>
     attempt?.status === "error" &&
     attempt.errorKind !== "timeout" &&
+    attempt.errorKind !== "refusal" &&
     !(error instanceof AiModerationFallbackError) &&
     (!(error instanceof AiModerationApiError) || error.status === 429 || error.status >= 500);
 
-const requestProviderVerdictWithFallback = async (request: ProviderVerdictRequest): Promise<ProviderVerdict> => {
-    // Only the last step of a cascade retries: an earlier model has already sent this publication up.
-    const delays = request.provider.stage === "reviewer" && request.attempts.length > 0 ? REVIEWER_RETRY_DELAYS_MS : [];
+const requestProviderVerdictWithFallback = async (
+    request: ProviderVerdictRequest,
+    { hasBackup = false }: { hasBackup?: boolean } = {}
+): Promise<ProviderVerdict> => {
+    // Only the last step of a cascade retries: an earlier model has already sent this publication up, and while a
+    // backup reviewer is left, asking it is the quicker second try.
+    const delays = request.provider.stage === "reviewer" && request.attempts.length > 0 && !hasBackup ? REVIEWER_RETRY_DELAYS_MS : [];
     for (let retry = 0; ; retry++) {
         const attemptCount = request.attempts.length;
         try {
@@ -2414,6 +2506,27 @@ const requestProviderVerdictWithFallback = async (request: ProviderVerdictReques
             await sleep(delays[retry]);
         }
     }
+};
+
+// Any failure or refusal moves on to the next reviewer. A verdict, allow or review, is final.
+const requestReviewerVerdict = async ({
+    options,
+    ...request
+}: Omit<ProviderVerdictRequest, "provider"> & { options: ParsedOptions }): Promise<ProviderVerdict> => {
+    const providers = getReviewerProviders(options);
+    const failures: { model: string; error: unknown }[] = [];
+    for (const [index, provider] of providers.entries()) {
+        const hasBackup = index < providers.length - 1;
+        try {
+            return await requestProviderVerdictWithFallback({ ...request, provider }, { hasBackup });
+        } catch (error) {
+            // The media itself cannot be read, which no other reviewer changes.
+            if (providers.length === 1 || error instanceof UncheckableMediaError) throw error;
+            failures.push({ model: provider.model, error });
+            if (hasBackup) request.log.trace("AI moderation reviewer %s failed; asking the next reviewer", provider.model);
+        }
+    }
+    throw new ReviewersFailedError(failures);
 };
 
 const requestCascadedVerdict = async ({
@@ -2457,8 +2570,8 @@ const requestCascadedVerdict = async ({
             } catch {
                 log.trace("AI moderation media triage failed; escalating to reviewer");
             }
-            return requestProviderVerdictWithFallback({
-                provider: reviewer,
+            return requestReviewerVerdict({
+                options,
                 systemPrompt,
                 communityContext,
                 target,
@@ -2569,8 +2682,8 @@ const requestCascadedVerdict = async ({
         }
     }
 
-    return requestProviderVerdictWithFallback({
-        provider: getReviewerProvider(options),
+    return requestReviewerVerdict({
+        options,
         systemPrompt,
         communityContext,
         target,
@@ -2659,6 +2772,7 @@ const evaluateContent = async ({
             model: options.model,
             fallbackModel: options.fallbackModel,
             reasoningEffort: options.reasoningEffort,
+            backupReviewers: options.backupReviewers?.map(({ apiKey: _apiKey, ...backup }) => backup),
             googleMaxReviewProbability:
                 options.apiFormat === "google-decisions" || options.triageApiFormat === "google-decisions"
                     ? options.googleMaxReviewProbability
@@ -2770,8 +2884,8 @@ const evaluateContent = async ({
             let providerStage = providerResult.stage;
             if (isUnsupportedDuplicateReview(providerResult.verdict, target, communityContext)) {
                 const ruleOnlyCommunityContext = withoutDuplicateCheck(communityContext);
-                const retryResult = await requestProviderVerdictWithFallback({
-                    provider: getReviewerProvider(options),
+                const retryResult = await requestReviewerVerdict({
+                    options,
                     systemPrompt: getSystemPrompt(baseSystemPrompt, ruleOnlyCommunityContext, target),
                     communityContext: ruleOnlyCommunityContext,
                     target: modelTarget,
@@ -3000,7 +3114,13 @@ const getChallenge = async (args: GetChallengeArgs & { challengeSettings: Commun
 
 // Publishing these in community.challenges[i].publicOptions hands out a credential; every other option is
 // private by default but legitimately publishable, so the owner decides.
-const NON_PUBLISHABLE_OPTIONS: ReadonlySet<string> = new Set(["apiKey", "triageApiKey", "jevApiKey", "promptBearerToken"]);
+const NON_PUBLISHABLE_OPTIONS: ReadonlySet<string> = new Set([
+    "apiKey",
+    "backupReviewers",
+    "triageApiKey",
+    "jevApiKey",
+    "promptBearerToken"
+]);
 
 // Runs on every community edit and start. Must stay sync and network-free: reject here only what the options
 // schema and static config relationships can prove, and leave provider reachability to getChallenge.

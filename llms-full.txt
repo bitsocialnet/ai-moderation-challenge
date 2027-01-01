@@ -96,6 +96,7 @@ Production operators should keep the real moderation prompt in a private node-lo
 | `model`                      | `gpt-5.4-nano`                           | Model name sent to the provider                                                                                                                                                                                                                     |
 | `fallbackModel`              | none                                     | Secondary model used once when the primary model returns HTTP 429                                                                                                                                                                                   |
 | `reasoningEffort`            | none                                     | Optional primary-model reasoning effort: `none`, `low`, `medium`, `high`, `xhigh`, or `max`                                                                                                                                                         |
+| `backupReviewers`            | none                                     | Private JSON array of up to 5 providers asked in order when the primary model fails or refuses to assess a publication; see [Backup reviewers](#backup-reviewers)                                                                                   |
 | `triageApiUrl`               | `https://api.openai.com/v1/responses`    | Full endpoint URL for the optional first-pass triage model                                                                                                                                                                                          |
 | `triageApiFormat`            | `responses`                              | Triage request/response format: `responses`, `chat-completions`, or `google-decisions`                                                                                                                                                              |
 | `triageApiKey`               | none                                     | Private triage-provider API key                                                                                                                                                                                                                     |
@@ -217,7 +218,7 @@ This package requires `pkc-js` 0.0.171 or later (declared as a peer dependency).
 - The challenge has no logger of its own. Every line goes through the logger `pkc-js` passes to the hooks, so it carries the community and publication tags and is returned by `pkc.getLogs`. Lines logged after a provider responds also carry a `providerRequestId` tag when the provider sent an `x-request-id` or `request-id` header. Provider URLs are logged without their query string or credentials, and file-system failures for `cachePath` and `auditLogPath` are logged by error code (for example `EACCES`) so the local path stays out of the log.
 - Rejections fail the offending `community.edit()`; at start they surface as community `error` events with code `ERR_CHALLENGE_SETTINGS_VALIDATION_FAILED` and the community still starts. Existing settings that were silently broken start emitting these errors after upgrading.
 
-Every option is private by default. An owner can publish specific options by naming them in `publicOptions`, and `pkc-js` then copies their values into the public `community.challenges[i].publicOptions`. The hook refuses to publish `apiKey`, `triageApiKey`, `jevApiKey`, and `promptBearerToken` because they are credentials. Everything else is the owner's call: publishing `prompt`, `promptUrl`, or `promptPath` is a transparency choice, but it lets users read the moderation prompt and try to game it, and publishing provider URLs, `cachePath`, or `auditLogPath` reveals private node details. Most communities should leave `publicOptions` unset.
+Every option is private by default. An owner can publish specific options by naming them in `publicOptions`, and `pkc-js` then copies their values into the public `community.challenges[i].publicOptions`. The hook refuses to publish `apiKey`, `backupReviewers`, `triageApiKey`, `jevApiKey`, and `promptBearerToken` because they are credentials. Everything else is the owner's call: publishing `prompt`, `promptUrl`, or `promptPath` is a transparency choice, but it lets users read the moderation prompt and try to game it, and publishing provider URLs, `cachePath`, or `auditLogPath` reveals private node details. Most communities should leave `publicOptions` unset.
 
 ```js
 {
@@ -227,6 +228,31 @@ Every option is private by default. An owner can publish specific options by nam
 }
 ```
 
+## Backup reviewers
+
+One provider can be down, out of credits, or unwilling to read a post. `backupReviewers` names other providers that can make the same decision:
+
+```json
+[
+    {
+        "apiUrl": "https://api.openai.com/v1/responses",
+        "apiFormat": "responses",
+        "apiKey": "sk-...",
+        "model": "gpt-6.2-sol",
+        "reasoningEffort": "high"
+    },
+    {
+        "apiUrl": "https://generativelanguage.googleapis.com/v1beta/openai/chat/completions",
+        "apiFormat": "chat-completions",
+        "apiKey": "...",
+        "model": "gemini-4-carbon",
+        "reasoningEffort": "high"
+    }
+]
+```
+
+The option is a string, so pass the array through `JSON.stringify`. It contains keys: keep it as private as `apiKey`. When the primary model returns an error, times out, sends an invalid answer, or refuses the content, the next provider gets the same prompt, publication and media. The first verdict is final, and a backup can hold a post like the primary can. With media inspection, every backup must accept images. `google-decisions` is not accepted as a backup or as the primary model with backups.
+
 ## Behavior
 
 - New comments with verdict `allow` publish normally.
@@ -234,8 +260,9 @@ Every option is private by default. An owner can publish specific options by nam
 - New comments are also sent to pending approval if the model API is unavailable.
 - For text-only requests, when `triageModel` is configured, its `allow` verdict is final and avoids a primary-model call. A triage `review` verdict or triage-provider failure calls the primary reviewer, and only that reviewer's verdict can send content to pending approval. The same holds for media with Google triage.
 - Triage requests time out after 30 seconds and escalate to the primary reviewer. Reviewer requests have a separate 90-second deadline, including response-body reading, so reasoning models can finish decisions that take longer than the triage limit. Reviewer timeouts still fail closed, and audit errors identify the stage and deadline.
-- When an earlier model has escalated a publication, a reviewer network error, HTTP 429, HTTP 5xx or invalid response is retried up to twice. Timeouts and other HTTP errors are not retried.
+- When an earlier model has escalated a publication, a reviewer network error, HTTP 429, HTTP 5xx or invalid response is retried up to twice. Timeouts and other HTTP errors are not retried. With `backupReviewers`, each reviewer has a 60-second deadline and only the last one is retried.
 - When `fallbackModel` is configured, an HTTP 429 from the primary model is retried once with the fallback model before the publication is sent to pending approval.
+- When a reviewer refuses to assess the content and no other reviewer decides, the comment goes to pending approval with a reason that says so. The audit log records the attempt as `errorKind: "refusal"`, so a refusal is not mistaken for an account problem.
 - Comments sent to pending approval because moderation is unavailable include a generic moderator-visible reason; provider details remain in the private audit log.
 - Content edits with verdict `review` are rejected until PKC supports pending approval for edits.
 - Content edits are rejected if the model API is unavailable.
@@ -422,7 +449,7 @@ docs/
 ### Moderation and Security Rules
 
 - Hold only probable violations. Sending a publication to PKC pending approval (the mod queue) penalizes the poster: approval by a human mod is slow, and users rightly get angry when a post that broke no rule is held. Return `review` only when the evidence says a supplied community rule or the built-in spam/abuse policy is probably violated. When a provider answers but is uncertain (scores between the approval and violation thresholds, an ambiguous verdict, "could not be confidently approved"), allow the publication: the board's human moderators deal with uncertain posts after they go live, which is why boards have moderators. The challenge exists to stop what it can confidently catch before posting, not to hold everything it cannot clear. Escalating an uncertain result to another stage before deciding is fine; holding it because no stage was confident is not. This applies to every provider path, Google Decisions media inspection included. It does not cover failing to scan at all (provider unavailable, malformed output, media that could not be retrieved or assessed); those stay fail-closed under the rules below.
-- Smaller models (Jev, Luna, Google Decisions) may post a publication or escalate it, never hold it: only the primary reviewer's verdict may send a post to the mod queue, for text and media. A provider refusing its input is an escalation, not a verdict. A post the reviewer cannot check after its retries is held with a "could not be checked" reason. The exception is a setup whose only configured judge is that smaller model.
+- Smaller models (Jev, Luna, Google Decisions) may post a publication or escalate it, never hold it: only a reviewer's verdict (the primary, or a configured backup when the primary fails or refuses) may send a post to the mod queue, for text and media. A provider refusing its input is an escalation, not a verdict. A post no reviewer can check is held with a "could not be checked" reason. The exception is a setup whose only configured judge is that smaller model.
 - Treat `apiKey`, inline prompts, prompt files, and cache paths as private community-node settings. Never copy secrets into public challenge metadata, docs examples, tests, logs, or cache payloads.
 - Preserve fail-closed moderation behavior. If the provider is unavailable or returns malformed output, the challenge must not silently allow content.
 - Do not fetch linked content by default or crawl linked pages. Explicit `inspectMedia` mode may retrieve bounded direct media through `src/media.ts`; preserve its public-destination validation, DNS pinning, byte/deadline limits, and review-on-unavailable behavior.
