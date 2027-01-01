@@ -6,6 +6,8 @@ Each deploy is a new folder named after a hash of all its files (`google.mjs`, `
 
 ## Deploy
 
+When the release also changes text moderation, upgrade the package on the node first (`bitsocial challenge install @bitsocial/ai-moderation-challenge@<version>`): an install loads the package version present when the daemon first imports its router, and keeps it until the daemon restarts. New options must also exist in that version before a board can set them.
+
 1. On a clean checkout: `corepack yarn build`, then `node deploy/sfw-media/build.mjs /tmp/sfw-media`.
 2. Copy the printed folder to `/root/.local/share/bitsocial/` on the node. In it, copy `google.key` (mode 600) from the previous install and link `node_modules` to `../challenges/@bitsocial/ai-moderation-challenge/node_modules`.
 3. From the new folder, with `<previous>` the install the boards use now:

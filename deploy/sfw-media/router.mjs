@@ -2,9 +2,14 @@
 // Decisions build (google.mjs); all other posts keep the published package's text moderation. Both use the board's
 // own challenge settings. Install layout: see README.md.
 import { readFileSync } from "node:fs";
-import incumbentFactory from "../challenges/@bitsocial/ai-moderation-challenge/dist/index.js";
 import googleFactory from "./google.mjs";
 import { getMediaUrls } from "./media-targets.mjs";
+
+// The daemon keeps an imported module until it restarts, and every install imports the package from the same path. The
+// version in the URL makes a new install load the package that is installed now, not the copy an older install loaded.
+const packageUrl = new URL("../challenges/@bitsocial/ai-moderation-challenge/", import.meta.url);
+const { version } = JSON.parse(readFileSync(new URL("package.json", packageUrl), "utf8"));
+const { default: incumbentFactory } = await import(new URL(`dist/index.js?v=${version}`, packageUrl).href);
 
 // Same rules as the Google build, so a post whose links are all pages or video-site links stays on the text path.
 function hasMedia(request) {

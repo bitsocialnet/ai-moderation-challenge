@@ -11,6 +11,7 @@ it("passes factory settings to both router branches when pkc-js supplies only ru
     try {
         await mkdir(router);
         await mkdir(incumbent, { recursive: true });
+        await writeFile(join(incumbent, "../package.json"), '{"type":"module","version":"1.0.0"}');
         await writeFile(join(root, "package.json"), '{"type":"module"}');
         await copyFile(new URL("../deploy/sfw-media/router.mjs", import.meta.url), join(router, "router.mjs"));
         await writeFile(join(router, "google.key"), "fixture-key");
@@ -51,6 +52,28 @@ it("passes factory settings to both router branches when pkc-js supplies only ru
         expect(await challenge.getChallenge({ challengeRequestMessage: { comment: { link: "https://example.test/image" } } })).toBe(
             "google-decisions"
         );
+    } finally {
+        await rm(root, { recursive: true, force: true });
+    }
+});
+
+it("loads the upgraded text package for a new install in the same process", async () => {
+    const root = await mkdtemp(join(tmpdir(), "sfw-media-router-"));
+    const incumbent = join(root, "challenges/@bitsocial/ai-moderation-challenge");
+    const install = async (name: string, version: string) => {
+        await mkdir(join(root, name));
+        await copyFile(new URL("../deploy/sfw-media/router.mjs", import.meta.url), join(root, name, "router.mjs"));
+        await writeFile(join(root, name, "media-targets.mjs"), "export const getMediaUrls = () => [];");
+        await writeFile(join(root, name, "google.mjs"), "export default () => ({});");
+        await writeFile(join(incumbent, "package.json"), JSON.stringify({ type: "module", version }));
+        await writeFile(join(incumbent, "dist/index.js"), `export default () => ({ description: "${version}" });`);
+        const { default: factory } = await import(pathToFileURL(join(root, name, "router.mjs")).href);
+        return factory({ challengeSettings: { options: {} } }).description;
+    };
+    try {
+        await mkdir(join(incumbent, "dist"), { recursive: true });
+        expect(await install("first", "1.0.0")).toBe("1.0.0");
+        expect(await install("second", "1.1.0")).toBe("1.1.0");
     } finally {
         await rm(root, { recursive: true, force: true });
     }
