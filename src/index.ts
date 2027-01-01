@@ -960,6 +960,7 @@ const createAuditEntry = ({
     const reviewer =
         getReviewerProviders(options).find(
             ({ apiUrl, model, fallbackModel }) =>
+                providerModel !== undefined &&
                 (providerModel === model || providerModel === fallbackModel) &&
                 (reviewerApiHost === undefined || new URL(apiUrl).hostname === reviewerApiHost)
         ) ?? getReviewerProvider(options);

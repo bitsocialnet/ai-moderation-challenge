@@ -173,6 +173,13 @@ describe("backup reviewers", () => {
             commentUpdate: { reason: expect.stringContaining("temporarily unavailable") }
         });
         expect(await run("allow")).toMatchObject({ success: false });
+        expect(await run("allow", { fallbackModel: "grok-old" })).toMatchObject({ success: false });
+        expect((await audit()).at(-1).provider).toEqual({
+            stage: "reviewer",
+            apiHost: "api.x.ai",
+            apiFormat: "chat-completions",
+            model: "grok-4.7"
+        });
     });
 
     it("reports a refusal without any backup configured", async () => {
