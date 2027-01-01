@@ -35,6 +35,38 @@ export type ApiFormat = z.infer<typeof ApiFormatSchema>;
 export type ReasoningEffort = z.infer<typeof ReasoningEffortSchema>;
 export type ModelVerdict = z.infer<typeof ModelVerdictSchema>;
 
+const normalizeUrl = (url: string) => url.replace(/\/+$/, "");
+
+const isHttpUrl = (value: string) => {
+    try {
+        const parsed = new URL(value);
+        return parsed.protocol === "http:" || parsed.protocol === "https:";
+    } catch {
+        return false;
+    }
+};
+
+const isHttpsUrl = (value: string) => {
+    try {
+        return new URL(value).protocol === "https:";
+    } catch {
+        return false;
+    }
+};
+
+// Google Decisions is left out: it may post or escalate a publication, never hold it.
+const BackupReviewerSchema = z
+    .object({
+        apiUrl: z.url().refine(isHttpUrl).transform(normalizeUrl),
+        apiFormat: z.enum(["responses", "chat-completions"]),
+        apiKey: z.string().trim().min(1).optional(),
+        model: z.string().trim().min(1),
+        reasoningEffort: ReasoningEffortSchema.optional()
+    })
+    .strict()
+    .refine(({ apiKey, apiUrl }) => !apiKey || isHttpsUrl(apiUrl));
+export type BackupReviewer = z.infer<typeof BackupReviewerSchema>;
+
 export type ParsedOptions = {
     apiUrl: string;
     apiFormat: ApiFormat;
@@ -42,6 +74,7 @@ export type ParsedOptions = {
     model: string;
     fallbackModel?: string;
     reasoningEffort?: ReasoningEffort;
+    backupReviewers?: BackupReviewer[];
     triageApiUrl: string;
     triageApiFormat: ApiFormat;
     triageApiKey?: string;
@@ -72,25 +105,6 @@ type OptionName = keyof ParsedOptions;
 type OptionInput = {
     option: OptionName;
     default: string;
-};
-
-const normalizeUrl = (url: string) => url.replace(/\/+$/, "");
-
-const isHttpUrl = (value: string) => {
-    try {
-        const parsed = new URL(value);
-        return parsed.protocol === "http:" || parsed.protocol === "https:";
-    } catch {
-        return false;
-    }
-};
-
-const isHttpsUrl = (value: string) => {
-    try {
-        return new URL(value).protocol === "https:";
-    } catch {
-        return false;
-    }
 };
 
 export const createOptionsSchema = (optionInputs: ReadonlyArray<OptionInput>) => {
@@ -178,6 +192,32 @@ export const createOptionsSchema = (optionInputs: ReadonlyArray<OptionInput>) =>
                 reasoningEffort: z.preprocess(
                     (value) => resolveOptionalOptionString(value, "reasoningEffort"),
                     ReasoningEffortSchema.optional()
+                ),
+                backupReviewers: z.preprocess(
+                    (value) => {
+                        const resolved = resolveOptionalOptionString(value, "backupReviewers");
+                        if (typeof resolved !== "string") return resolved;
+                        try {
+                            return JSON.parse(resolved) as unknown;
+                        } catch {
+                            return null;
+                        }
+                    },
+                    // One fixed message: this option holds keys, and validation errors reach the publisher.
+                    z
+                        .unknown()
+                        .transform((value, context) => {
+                            if (value === undefined) return undefined;
+                            const parsed = z.array(BackupReviewerSchema).max(5).safeParse(value);
+                            if (parsed.success) return parsed.data;
+                            context.addIssue({
+                                code: "custom",
+                                message:
+                                    "backupReviewers must be a JSON array of up to 5 providers with apiUrl (https when a key is set), apiFormat (responses or chat-completions), model, and optional apiKey and reasoningEffort"
+                            });
+                            return z.NEVER;
+                        })
+                        .optional()
                 ),
                 triageApiUrl: z.preprocess(
                     (value) => {
@@ -300,6 +340,13 @@ export const createOptionsSchema = (optionInputs: ReadonlyArray<OptionInput>) =>
                             path: [reasoning],
                             message: "Google Decisions does not support reasoning effort"
                         });
+                }
+                if (googlePrimary && options.backupReviewers?.length) {
+                    context.addIssue({
+                        code: "custom",
+                        path: ["backupReviewers"],
+                        message: "Backup reviewers require a primary model that is not Google Decisions"
+                    });
                 }
                 if (options.jevMode !== "off" && !options.jevApiKey) {
                     context.addIssue({ code: "custom", path: ["jevApiKey"], message: "Jev API key is required when Jev is enabled" });
