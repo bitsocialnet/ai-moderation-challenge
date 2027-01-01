@@ -18,8 +18,12 @@ export type MediaAsset = {
 };
 
 // Messages are fixed strings without URLs or remote details, so moderators may see them.
+// `unavailable` marks a file that could not be fetched, unlike one that was refused for what it is.
 class MediaLoadError extends Error {
-    constructor(message: string) {
+    constructor(
+        message: string,
+        readonly unavailable = false
+    ) {
         super(message);
         this.name = "MediaLoadError";
     }
@@ -31,7 +35,7 @@ const MAX_PENDING_LOOKUPS = 4;
 let pendingLookups = 0;
 
 const lookupPublicHost = (hostname: string) => {
-    if (pendingLookups >= MAX_PENDING_LOOKUPS) throw new MediaLoadError("Media host lookup is busy");
+    if (pendingLookups >= MAX_PENDING_LOOKUPS) throw new MediaLoadError("Media host lookup is busy", true);
     pendingLookups++;
     return lookup(hostname, { all: true, verbatim: true }).finally(() => pendingLookups--);
 };
@@ -152,7 +156,7 @@ mimeTypes["audio/x-wav"] = mimeTypes["audio/wav"];
 const readMedia = async (response: IncomingMessage, maxBytes: number): Promise<MediaAsset> => {
     if (response.statusCode && response.statusCode >= 300 && response.statusCode < 400)
         throw new MediaLoadError("Media redirects are not supported");
-    if (response.statusCode !== 200) throw new MediaLoadError("Media server returned an unsuccessful response");
+    if (response.statusCode !== 200) throw new MediaLoadError("Media server returned an unsuccessful response", true);
     const encoding = response.headers["content-encoding"];
     if (encoding && encoding.toLowerCase() !== "identity") throw new MediaLoadError("Compressed media responses are not supported");
     const mime = response.headers["content-type"]?.split(";", 1)[0].trim().toLowerCase();
@@ -185,7 +189,7 @@ const readMedia = async (response: IncomingMessage, maxBytes: number): Promise<M
         }
     }
     if (!response.complete || (length !== undefined && Number(length) !== byteLength))
-        throw new MediaLoadError("Media response was incomplete");
+        throw new MediaLoadError("Media response was incomplete", true);
     if (blockLength) chunks.push(block!.subarray(0, blockLength));
     const bytes = Buffer.concat(chunks, byteLength);
     if (!format.matches(bytes)) throw new MediaLoadError("Media contents do not match the declared format");
@@ -223,13 +227,13 @@ export const loadMedia = async (
     const deadline = new Promise<never>((_, reject) => {
         timer = setTimeout(() => {
             controller.abort();
-            reject(new MediaLoadError("Media download timed out"));
+            reject(new MediaLoadError("Media download timed out", true));
         }, timeoutMs);
         timer.unref?.();
     });
     const download = async () => {
         const addresses = ipFamily ? [{ address: hostname, family: ipFamily }] : await lookupPublicHost(hostname);
-        if (controller.signal.aborted) throw new MediaLoadError("Media download timed out");
+        if (controller.signal.aborted) throw new MediaLoadError("Media download timed out", true);
         if (!addresses.length || addresses.some(({ address }) => !isPublicMediaAddress(address))) {
             throw new MediaLoadError("Media destination is not a public address");
         }
@@ -270,8 +274,8 @@ export const loadMedia = async (
         return await Promise.race([download(), deadline]);
     } catch (error) {
         // Resolver, TLS, and socket errors can contain private URLs or response details.
-        if (controller.signal.aborted) throw new MediaLoadError("Media download timed out");
-        throw error instanceof MediaLoadError ? error : new MediaLoadError("Media download failed");
+        if (controller.signal.aborted) throw new MediaLoadError("Media download timed out", true);
+        throw error instanceof MediaLoadError ? error : new MediaLoadError("Media download failed", true);
     } finally {
         clearTimeout(timer);
     }

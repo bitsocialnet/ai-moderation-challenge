@@ -440,6 +440,7 @@ type PublicationTarget = {
     gallery?: unknown;
     crosspost?: unknown;
     inspectedMedia?: Array<Pick<MediaAsset, "sha256" | "mimeType" | "byteLength">>;
+    uninspectedMedia?: string[];
     flags: {
         nsfw?: boolean;
         spoiler?: boolean;
@@ -998,6 +999,7 @@ const createAuditEntry = ({
                   },
         promptHash,
         ...(target.inspectedMedia ? { media: target.inspectedMedia } : {}),
+        ...(target.uninspectedMedia ? { uninspectedMedia: target.uninspectedMedia } : {}),
         community: {
             address: communityContext.address,
             title: communityContext.title,
@@ -1621,6 +1623,15 @@ const getSystemPrompt = (systemPrompt: string, communityContext: CommunityContex
     if (communityContext.duplicateCheck) finalSystemPrompt = withGlobalPolicyPrompt(finalSystemPrompt);
     return finalSystemPrompt;
 };
+
+// Added for a text triage model in front of a reviewer. The shared policy tells every model to allow when unsure, which
+// made the first pass clear abuse that the reviewer holds.
+const FIRST_PASS_PROMPT = [
+    "First-pass role:",
+    "You are the first check, not the final one. Your review verdict does not hold the publication; it asks a stronger model to decide. For the case below only, this overrides any instruction to allow when unsure.",
+    "Return review when the publication aims sexual or degrading remarks about their body, sexual advances, threats, or harassment at another participant or an identifiable private person, even if it could be banter.",
+    "Every other threshold stays as written. Vulgar, sexual, or offensive content that is not aimed at such a person, a passing insult, and criticism of moderators, public figures, or groups are not this case."
+].join("\n");
 
 const getRemotePromptCacheKey = (options: ParsedOptions) =>
     sha256(
@@ -2681,7 +2692,7 @@ const requestCascadedVerdict = async ({
         try {
             const triageResult = await requestProviderVerdictWithFallback({
                 provider: triageProvider,
-                systemPrompt,
+                systemPrompt: triageProvider.apiFormat === "google-decisions" ? systemPrompt : `${systemPrompt}\n\n${FIRST_PASS_PROMPT}`,
                 communityContext,
                 target,
                 attempts,
@@ -2735,21 +2746,33 @@ const evaluateContent = async ({
             let remainingBytes = DEFAULT_MEDIA_MAX_BYTES;
             for (const url of urls) {
                 const host = new URL(url).host;
-                const remainingMs = deadline - Date.now();
-                if (remainingMs <= 0 || remainingBytes <= 0) {
-                    failure = `${host}: the post's media is over the size or time limit`;
+                if (remainingBytes <= 0) {
+                    failure = `${host}: the post's media is over the size limit`;
                     throw new Error("Media inspection budget exhausted");
                 }
-                try {
-                    const asset = await loadMedia(url, { maxBytes: remainingBytes, timeoutMs: Math.min(10_000, remainingMs) });
-                    remainingBytes -= asset.byteLength;
-                    media.push(asset);
-                } catch (error) {
-                    // The loader's own messages are fixed strings; any other error may carry remote details.
-                    const message = error instanceof Error && error.name === "MediaLoadError" ? error.message : "Media download failed";
-                    failure = `${host}: ${message.charAt(0).toLowerCase()}${message.slice(1)}`;
-                    throw error;
+                // A file uploaded seconds ago can be slow until its host caches it, so a failed download gets a second try.
+                let unavailable = `${host}: the post's media took too long to download`;
+                for (let tries = 0; tries < 2 && Date.now() < deadline; tries++) {
+                    try {
+                        const timeoutMs = Math.min(10_000, deadline - Date.now());
+                        const asset = await loadMedia(url, { maxBytes: remainingBytes, timeoutMs });
+                        remainingBytes -= asset.byteLength;
+                        media.push(asset);
+                        unavailable = "";
+                        break;
+                    } catch (error) {
+                        // The loader's own messages are fixed strings; any other error may carry remote details.
+                        const loadError = error instanceof Error && error.name === "MediaLoadError" ? error : undefined;
+                        const message = loadError?.message ?? "Media download failed";
+                        unavailable = `${host}: ${message.charAt(0).toLowerCase()}${message.slice(1)}`;
+                        if (!loadError || !("unavailable" in loadError) || !loadError.unavailable) {
+                            failure = unavailable;
+                            throw error;
+                        }
+                    }
                 }
+                // The poster did nothing wrong when a host is slow or down: judge the rest of the post without this file.
+                if (unavailable) (target.uninspectedMedia ??= []).push(unavailable);
             }
         } catch (error) {
             // Unknown evidence is a hold, not a clean result or a claim that content is NSFW.
@@ -2809,7 +2832,8 @@ const evaluateContent = async ({
                       apiUrl: options.triageApiUrl,
                       apiFormat: options.triageApiFormat,
                       model: options.triageModel,
-                      reasoningEffort: options.triageReasoningEffort
+                      reasoningEffort: options.triageReasoningEffort,
+                      firstPassPromptHash: options.triageApiFormat === "google-decisions" ? undefined : sha256(FIRST_PASS_PROMPT)
                   }
                 : undefined,
             jev:

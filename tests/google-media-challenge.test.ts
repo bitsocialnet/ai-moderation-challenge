@@ -212,12 +212,49 @@ describe("Google Decisions media challenge", () => {
         expect(JSON.stringify(audit)).not.toContain("unsafe remote details");
     });
 
+    const loadError = (message: string, unavailable: boolean) => Object.assign(new Error(message), { name: "MediaLoadError", unavailable });
+    const audit = async () => JSON.parse((await readFile(join(root, "audit.jsonl"), "utf8")).trim().split("\n").at(-1)!);
+
+    it("retries a failed download once and still inspects the file", async () => {
+        loadMedia.mockRejectedValueOnce(loadError("Media download timed out", true));
+        fetchMock.mockImplementation(async () => response(0.99));
+        expect(await run({ branch: "review" })).toHaveProperty("commentUpdate.reason", expect.stringContaining("appears to violate"));
+        expect(loadMedia).toHaveBeenCalledTimes(2);
+        expect(await audit()).not.toHaveProperty("uninspectedMedia");
+    });
+
+    it("posts when the file cannot be downloaded and the rest of the post is fine", async () => {
+        loadMedia.mockRejectedValue(loadError("Media download timed out", true));
+        fetchMock.mockImplementation(async () => response(0.01, false));
+        expect(await run()).toEqual({ success: true });
+        expect(loadMedia).toHaveBeenCalledTimes(2);
+        expect(await audit()).toMatchObject({
+            action: "approved",
+            media: [],
+            uninspectedMedia: ["cdn.example.com: media download timed out"]
+        });
+    });
+
+    it("still judges the text and the files that did download", async () => {
+        loadMedia.mockImplementation(async (url: string) => {
+            if (url === link) throw loadError("Media server returned an unsuccessful response", true);
+            return asset();
+        });
+        fetchMock.mockImplementation(async () => response(0.99));
+        const gallery = [{ url: link }, { url: linkVariant("second") }];
+        expect(await run({ branch: "review", publication: { gallery } })).toHaveProperty(
+            "commentUpdate.reason",
+            expect.stringContaining("appears to violate")
+        );
+        expect(await audit()).toMatchObject({ media: [{ mimeType: "image/png" }], uninspectedMedia: [expect.any(String)] });
+    });
+
     it("names the host and the loader's own failure in the hold reason, but never other error text", async () => {
-        loadMedia.mockRejectedValueOnce(Object.assign(new Error("Media download timed out"), { name: "MediaLoadError" }));
+        loadMedia.mockRejectedValueOnce(loadError("Media content type is unsupported", false));
         expect(await run({ branch: "review" })).toHaveProperty(
             "commentUpdate.reason",
             expect.stringContaining(
-                "because the linked media could not be inspected (cdn.example.com: media download timed out), so manual review is required"
+                "because the linked media could not be inspected (cdn.example.com: media content type is unsupported), so manual review is required"
             )
         );
         loadMedia.mockRejectedValueOnce(new Error("unsafe remote details"));
