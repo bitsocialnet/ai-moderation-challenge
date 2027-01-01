@@ -35,7 +35,7 @@ const MAX_PENDING_LOOKUPS = 4;
 let pendingLookups = 0;
 
 const lookupPublicHost = (hostname: string) => {
-    if (pendingLookups >= MAX_PENDING_LOOKUPS) throw new MediaLoadError("Media host lookup is busy", true);
+    if (pendingLookups >= MAX_PENDING_LOOKUPS) throw new MediaLoadError("Media host lookup is busy");
     pendingLookups++;
     return lookup(hostname, { all: true, verbatim: true }).finally(() => pendingLookups--);
 };

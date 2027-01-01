@@ -2744,35 +2744,50 @@ const evaluateContent = async ({
             const urls = getMediaUrls(target);
             const deadline = Date.now() + 20_000;
             let remainingBytes = DEFAULT_MEDIA_MAX_BYTES;
-            for (const url of urls) {
+            // Resolves to why the file could not be downloaded, or undefined once it was.
+            const download = async (url: string): Promise<string | undefined> => {
                 const host = new URL(url).host;
-                if (remainingBytes <= 0) {
-                    failure = `${host}: the post's media is over the size limit`;
+                const timeoutMs = Math.min(10_000, deadline - Date.now());
+                if (timeoutMs <= 0 || remainingBytes <= 0) {
+                    failure = `${host}: the post's media is over the size or time limit`;
                     throw new Error("Media inspection budget exhausted");
                 }
-                // A file uploaded seconds ago can be slow until its host caches it, so a failed download gets a second try.
-                let unavailable = `${host}: the post's media took too long to download`;
-                for (let tries = 0; tries < 2 && Date.now() < deadline; tries++) {
-                    try {
-                        const timeoutMs = Math.min(10_000, deadline - Date.now());
-                        const asset = await loadMedia(url, { maxBytes: remainingBytes, timeoutMs });
-                        remainingBytes -= asset.byteLength;
-                        media.push(asset);
-                        unavailable = "";
-                        break;
-                    } catch (error) {
-                        // The loader's own messages are fixed strings; any other error may carry remote details.
-                        const loadError = error instanceof Error && error.name === "MediaLoadError" ? error : undefined;
-                        const message = loadError?.message ?? "Media download failed";
-                        unavailable = `${host}: ${message.charAt(0).toLowerCase()}${message.slice(1)}`;
-                        if (!loadError || !("unavailable" in loadError) || !loadError.unavailable) {
-                            failure = unavailable;
-                            throw error;
-                        }
-                    }
+                try {
+                    const asset = await loadMedia(url, { maxBytes: remainingBytes, timeoutMs });
+                    remainingBytes -= asset.byteLength;
+                    media.push(asset);
+                    return undefined;
+                } catch (error) {
+                    // The loader's own messages are fixed strings; any other error may carry remote details.
+                    const loadError = error instanceof Error && error.name === "MediaLoadError" ? error : undefined;
+                    const message = loadError?.message ?? "Media download failed";
+                    const detail = `${host}: ${message.charAt(0).toLowerCase()}${message.slice(1)}`;
+                    if (loadError && "unavailable" in loadError && loadError.unavailable) return detail;
+                    failure = detail;
+                    throw error;
                 }
-                // The poster did nothing wrong when a host is slow or down: judge the rest of the post without this file.
-                if (unavailable) (target.uninspectedMedia ??= []).push(unavailable);
+            };
+            const unavailable = new Map<string, string>();
+            for (const url of urls) {
+                const detail = await download(url);
+                if (detail) unavailable.set(url, detail);
+            }
+            // A file uploaded seconds ago can be slow until its host caches it, so failed downloads get a second try.
+            for (const url of unavailable.keys()) {
+                if (Date.now() >= deadline) break;
+                const detail = await download(url);
+                if (detail) unavailable.set(url, detail);
+                else unavailable.delete(url);
+            }
+            if (unavailable.size) {
+                const details = [...unavailable.values()];
+                // Edits can't wait for a moderator, so they stay rejected when anything in them is unchecked.
+                if (target.kind === "commentEdit") {
+                    failure = details[0];
+                    throw new Error("Edited media could not be downloaded");
+                }
+                // The poster did nothing wrong when a host is slow or down: judge the rest of the post without these files.
+                target.uninspectedMedia = details;
             }
         } catch (error) {
             // Unknown evidence is a hold, not a clean result or a claim that content is NSFW.

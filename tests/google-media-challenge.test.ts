@@ -249,6 +249,29 @@ describe("Google Decisions media challenge", () => {
         expect(await audit()).toMatchObject({ media: [{ mimeType: "image/png" }], uninspectedMedia: [expect.any(String)] });
     });
 
+    it("holds a gallery when time runs out before every file was tried", async () => {
+        const now = vi.spyOn(Date, "now");
+        let clock = 1_800_000_000_000;
+        now.mockImplementation(() => clock);
+        loadMedia.mockImplementation(async () => {
+            clock += 10_000;
+            throw loadError("Media download timed out", true);
+        });
+        const gallery = [{ url: link }, { url: linkVariant("second") }, { url: linkVariant("third") }];
+        const result = await run({ branch: "review", publication: { gallery } });
+        now.mockRestore();
+        expect(result).toHaveProperty("commentUpdate.reason", expect.stringContaining("over the size or time limit"));
+        expect(loadMedia).toHaveBeenCalledTimes(2);
+        expect(fetchMock).not.toHaveBeenCalled();
+    });
+
+    it("still rejects an edit whose media cannot be downloaded", async () => {
+        loadMedia.mockRejectedValue(loadError("Media download timed out", true));
+        expect(await run({ edit: true, branch: "review", publication: { content: link } })).toMatchObject({ success: false });
+        expect(loadMedia).toHaveBeenCalledTimes(2);
+        expect(fetchMock).not.toHaveBeenCalled();
+    });
+
     it("names the host and the loader's own failure in the hold reason, but never other error text", async () => {
         loadMedia.mockRejectedValueOnce(loadError("Media content type is unsupported", false));
         expect(await run({ branch: "review" })).toHaveProperty(
