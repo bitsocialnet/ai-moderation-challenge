@@ -814,6 +814,9 @@ describe("Bitsocial AI moderation challenge package", () => {
         expect(getFetchCall(fetchMock, 1)[0]).toBe("https://api.x.ai/v1/chat/completions");
         expect(getFetchCall(fetchMock, 1)[1].headers).toMatchObject({ authorization: "Bearer xai-key" });
         expect(getRequestBody(fetchMock, 1)).toMatchObject({ model: "grok-4.6", reasoning_effort: "high" });
+        // Only the first pass is told that its review verdict is an escalation, not a hold.
+        expect(JSON.stringify(getRequestBody(fetchMock, 0))).toContain("First-pass role:");
+        expect(JSON.stringify(getRequestBody(fetchMock, 1))).not.toContain("First-pass role:");
     });
 
     it("escalates triage provider failures to the primary reviewer", async () => {

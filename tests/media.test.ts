@@ -194,7 +194,10 @@ describe("bounded direct media loading", () => {
 
     it.each([204, 206, 403, 404, 500])("rejects unsuccessful or partial HTTP %s responses", async (status) => {
         serve({ status });
-        await expect(loadMedia("https://media.example/x.png")).rejects.toThrow("unsuccessful");
+        await expect(loadMedia("https://media.example/x.png")).rejects.toMatchObject({
+            message: expect.stringContaining("unsuccessful"),
+            unavailable: true
+        });
     });
 
     it.each(["text/html", "application/octet-stream", "image/svg+xml", "constructor"])("rejects unsupported type %s", async (mime) => {
@@ -224,7 +227,10 @@ describe("bounded direct media loading", () => {
 
     it.each(["1001", "-1", "invalid", "9007199254740992"])("rejects oversized or malformed declared length %s", async (length) => {
         serve({ headers: { "content-type": "image/png", "content-length": length } });
-        await expect(loadMedia("https://media.example/x.png", { maxBytes: 1000 })).rejects.toThrow("size limit");
+        await expect(loadMedia("https://media.example/x.png", { maxBytes: 1000 })).rejects.toMatchObject({
+            message: expect.stringContaining("size limit"),
+            unavailable: false
+        });
     });
 
     it("caps streamed bodies even when content length is absent", async () => {
@@ -311,7 +317,10 @@ describe("bounded direct media loading", () => {
 
     it("does not expose raw resolver or transport errors", async () => {
         lookupMock.mockRejectedValue(new Error("failed https://media.example/private?token=secret"));
-        await expect(loadMedia("https://media.example/private?token=secret")).rejects.toThrow(/^Media download failed$/);
+        await expect(loadMedia("https://media.example/private?token=secret")).rejects.toMatchObject({
+            message: "Media download failed",
+            unavailable: true
+        });
     });
 
     it("does not expose raw response body errors", async () => {
