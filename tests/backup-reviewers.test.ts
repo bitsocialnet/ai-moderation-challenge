@@ -194,6 +194,19 @@ describe("backup reviewers", () => {
         expect(files).not.toMatch(/secret/);
     });
 
+    it("credits the backup that decided when it serves the primary's model", async () => {
+        respond[GROK_URL] = () => json({}, 503);
+        const sameModel = JSON.stringify([{ apiUrl: GEMINI_URL, apiFormat: "chat-completions", model: "grok-4.7" }]);
+        await run("allow", { backupReviewers: sameModel });
+        vi.resetModules();
+        await run("allow", { backupReviewers: sameModel });
+        const provider = { apiHost: "generativelanguage.googleapis.com", model: "grok-4.7", fallbackFromModel: "grok-4.7" };
+        expect(await audit()).toMatchObject([
+            { source: "provider", provider },
+            { source: "cache", provider }
+        ]);
+    });
+
     it.each([
         ["text that is not JSON", "sol-secret"],
         ["a provider without a model", JSON.stringify([{ apiUrl: SOL_URL, apiFormat: "responses", apiKey: "sol-secret" }])],

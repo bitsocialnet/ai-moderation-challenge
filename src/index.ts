@@ -511,6 +511,7 @@ type JsonCacheEntry = {
     verdict: ModelVerdict;
     providerModel?: string;
     providerStage?: ProviderStage;
+    reviewerApiHost?: string;
 };
 
 type JsonCacheFile = {
@@ -687,6 +688,7 @@ const parseJsonCacheFile = (value: unknown): JsonCacheFile => {
             cachedAt: entry.cachedAt,
             verdict: verdict.data,
             ...(typeof entry.providerModel === "string" ? { providerModel: entry.providerModel } : {}),
+            ...(typeof entry.reviewerApiHost === "string" ? { reviewerApiHost: entry.reviewerApiHost } : {}),
             ...(entry.providerStage === "jev" || entry.providerStage === "triage" || entry.providerStage === "reviewer"
                 ? { providerStage: entry.providerStage }
                 : {})
@@ -732,6 +734,7 @@ const writeJsonCache = async ({
     verdict,
     providerModel,
     providerStage,
+    reviewerApiHost,
     log
 }: {
     cachePath: string;
@@ -739,6 +742,7 @@ const writeJsonCache = async ({
     verdict: ModelVerdict;
     providerModel: string;
     providerStage: ProviderStage;
+    reviewerApiHost: string | undefined;
     log: Log;
 }) => {
     const resolvedCachePath = expandPrivatePath(cachePath);
@@ -747,7 +751,8 @@ const writeJsonCache = async ({
         cachedAt: Date.now(),
         verdict,
         providerModel,
-        providerStage
+        providerStage,
+        reviewerApiHost
     };
     cache.entries = pruneJsonCacheEntries(cache.entries);
 
@@ -935,6 +940,7 @@ const createAuditEntry = ({
     error,
     providerModel,
     providerStage = "reviewer",
+    reviewerApiHost,
     attempts
 }: {
     source: "provider" | "cache" | "rule";
@@ -947,11 +953,16 @@ const createAuditEntry = ({
     error?: unknown;
     providerModel?: string;
     providerStage?: ProviderStage;
+    reviewerApiHost?: string;
     attempts?: ProviderAttempt[];
 }) => {
+    // Two reviewers can serve the same model, so the host decides between them.
     const reviewer =
-        getReviewerProviders(options).find(({ model, fallbackModel }) => providerModel === model || providerModel === fallbackModel) ??
-        getReviewerProvider(options);
+        getReviewerProviders(options).find(
+            ({ apiUrl, model, fallbackModel }) =>
+                (providerModel === model || providerModel === fallbackModel) &&
+                (reviewerApiHost === undefined || new URL(apiUrl).hostname === reviewerApiHost)
+        ) ?? getReviewerProvider(options);
     const provider =
         providerStage === "jev"
             ? getJevProvider(options)
@@ -980,7 +991,7 @@ const createAuditEntry = ({
                       apiFormat: provider.apiFormat,
                       model: resolvedProviderModel,
                       ...(provider.reasoningEffort ? { reasoningEffort: provider.reasoningEffort } : {}),
-                      ...(provider.stage === "reviewer" && resolvedProviderModel !== options.model
+                      ...(provider.stage === "reviewer" && (resolvedProviderModel !== options.model || provider.apiUrl !== options.apiUrl)
                           ? { fallbackFromModel: options.model }
                           : {})
                   },
@@ -1056,6 +1067,7 @@ const setCachedVerdictInJson = async ({
     verdict,
     providerModel,
     providerStage,
+    reviewerApiHost,
     log
 }: {
     cachePath: string | undefined;
@@ -1063,6 +1075,7 @@ const setCachedVerdictInJson = async ({
     verdict: ModelVerdict;
     providerModel: string;
     providerStage: ProviderStage;
+    reviewerApiHost: string | undefined;
     log: Log;
 }) => {
     if (!cachePath) return;
@@ -1070,7 +1083,7 @@ const setCachedVerdictInJson = async ({
     const previousWrite = jsonCacheWrites.get(cachePath) ?? Promise.resolve();
     const nextWrite = previousWrite
         .catch(() => undefined)
-        .then(() => writeJsonCache({ cachePath, cacheKey, verdict, providerModel, providerStage, log }))
+        .then(() => writeJsonCache({ cachePath, cacheKey, verdict, providerModel, providerStage, reviewerApiHost, log }))
         .catch((error: unknown) => {
             log.error("AI moderation JSON cache write failed: %s", getFileErrorLabel(error));
         });
@@ -2854,7 +2867,8 @@ const evaluateContent = async ({
                 target,
                 verdict: cachedEntry.verdict,
                 providerModel: cachedEntry.providerModel,
-                providerStage: cachedEntry.providerStage
+                providerStage: cachedEntry.providerStage,
+                reviewerApiHost: cachedEntry.reviewerApiHost
             })
         });
         return cachedEntry.verdict;
@@ -2903,6 +2917,7 @@ const evaluateContent = async ({
                 finalRawVerdict = normalizeDuplicateReview(providerResult.verdict, target, communityContext);
             }
             const verdict = sanitizeVerdict(finalRawVerdict, target);
+            const reviewerApiHost = attempts.filter(({ stage }) => stage === "reviewer").at(-1)?.apiHost;
             // The disk verdict schema cannot preserve input-block evidence; do not turn a hold into a cached classification.
             if (!attempts.at(-1)?.providerInputSafetyBlock) {
                 await setCachedVerdictInJson({
@@ -2911,6 +2926,7 @@ const evaluateContent = async ({
                     verdict,
                     providerModel,
                     providerStage,
+                    reviewerApiHost,
                     log
                 });
             }
@@ -2927,6 +2943,7 @@ const evaluateContent = async ({
                     verdict: finalRawVerdict,
                     providerModel,
                     providerStage,
+                    reviewerApiHost,
                     attempts
                 })
             });
