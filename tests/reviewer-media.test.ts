@@ -110,7 +110,10 @@ describe("reviewer images", () => {
         ["GIF frame offset past its canvas", asset("image/gif", gif(frame(1, { x: 2 }))), "extends past its canvas"],
         ["GIF with an excessive decoding cost", largeFrames(40, 2800), "too large to decode"]
     ])("reports %s as unchecked", async (_name, media, message) => {
-        await expect(getReviewerImages([png, media])).rejects.toMatchObject({ message: expect.stringContaining(message), asset: media });
+        await expect(getReviewerImages([png, media])).rejects.toMatchObject({
+            message: expect.stringContaining(message),
+            asset: message.includes("cannot open") || message.includes("animated") ? media : undefined
+        });
     });
 
     it.each(["video/webm", "audio/mp3", "application/pdf"])("passes %s on to a reviewer that opens every type", async (mimeType) => {
@@ -313,6 +316,18 @@ describe("reviewer-confirmed media holds", () => {
         } finally {
             vi.useRealTimers();
         }
+    });
+
+    it.each([
+        ["next to an image", png],
+        ["next to a video Gemini opens", video]
+    ])("holds a damaged GIF %s even when Google found no violation", async (_name, other) => {
+        loadMedia.mockImplementation(async (url: string) => (url === link ? other : asset("image/gif", gif().subarray(0, 13))));
+        respond = { google: () => google(0.2, 0.2), reviewer: () => reviewer("allow"), gemini: () => reviewer("allow") };
+        expect(await run("review", { content: "https://cdn.example.com/broken.gif", options: { backupReviewers } })).toMatchObject({
+            commentUpdate: { reason: expect.stringContaining("a GIF could not be decoded") }
+        });
+        expect(routes()).toEqual([GOOGLE_URL]);
     });
 
     it("still holds a post whose text breaks a rule when its video cannot be opened", async () => {

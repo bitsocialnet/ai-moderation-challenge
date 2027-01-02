@@ -15,9 +15,11 @@ export type ReviewerImage = { mimeType: string; data: string };
 
 // Messages are fixed strings, so moderators may see them.
 export class UncheckableMediaError extends Error {
-    asset?: MediaAsset;
-
-    constructor(readonly detail: string) {
+    constructor(
+        readonly detail: string,
+        /** Set only when the file's type is the problem. Broken or oversized files stay held, or they would dodge the check. */
+        readonly asset?: MediaAsset
+    ) {
         super(`The reviewer could not check the supplied media (${detail})`);
         this.name = "UncheckableMediaError";
     }
@@ -305,12 +307,12 @@ export const opensEveryMediaType = (apiUrl: string) => new URL(apiUrl).hostname 
 const getAssetImages = async (asset: MediaAsset, budget: Budget, everyType: boolean): Promise<ReviewerImage[]> => {
     const file = { mimeType: asset.mimeType, data: asset.data };
     if (asset.type !== "image") {
-        if (!everyType) throw new UncheckableMediaError(`the reviewer cannot open ${asset.type} files`);
+        if (!everyType) throw new UncheckableMediaError(`the reviewer cannot open ${asset.type} files`, asset);
         return [file];
     }
     const bytes = Buffer.from(asset.data, "base64");
     if (asset.mimeType === "image/gif") return sampleGif(bytes, budget);
-    if (isAnimated(bytes, asset.mimeType)) throw new UncheckableMediaError("the reviewer cannot open animated PNG or WebP files");
+    if (isAnimated(bytes, asset.mimeType)) throw new UncheckableMediaError("the reviewer cannot open animated PNG or WebP files", asset);
     return [file];
 };
 
@@ -318,12 +320,7 @@ export const getReviewerImages = async (media: MediaAsset[], { everyType = false
     const budget: Budget = { decodedPixels: 0, sampledPixels: 0 };
     const images: ReviewerImage[] = [];
     for (const asset of media) {
-        try {
-            images.push(...(await getAssetImages(asset, budget, everyType)));
-        } catch (error) {
-            if (error instanceof UncheckableMediaError) error.asset = asset;
-            throw error;
-        }
+        images.push(...(await getAssetImages(asset, budget, everyType)));
     }
     return images;
 };
