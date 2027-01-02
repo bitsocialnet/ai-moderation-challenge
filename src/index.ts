@@ -2608,7 +2608,8 @@ const requestCascadedVerdict = async ({
         if (triage?.apiFormat === "google-decisions" && reviewer.apiFormat !== "google-decisions") {
             // Google can post a publication but never hold it: only the reviewer, which sees the same media, can.
             let firstCheck = "the automated check was unavailable";
-            let foundNoViolation = false;
+            // Google answered and scored every violation low, even if it could not fully assess the files.
+            let violationUnlikely = false;
             try {
                 const result = await requestProviderVerdictWithFallback({
                     provider: triage,
@@ -2621,7 +2622,7 @@ const requestCascadedVerdict = async ({
                 });
                 if (result.verdict.verdict === "allow") return result;
                 const evidence = attempts.at(-1)?.googleDecision;
-                foundNoViolation =
+                violationUnlikely =
                     evidence !== undefined &&
                     [evidence.reviewProbability, ...evidence.ruleViolationProbabilities].every((p) => p <= LIKELY_VIOLATION_PROBABILITY);
                 const rules = result.verdict.matchedRuleIndexes?.map((index) => `#${index + 1}`).join(", ");
@@ -2632,7 +2633,7 @@ const requestCascadedVerdict = async ({
                 log.trace("AI moderation media triage failed; escalating to reviewer");
             }
             // Edits can't wait for a moderator, so they stay rejected when anything in them is unchecked.
-            const judge = foundNoViolation && target.kind !== "commentEdit" ? requestVerdictWithoutUnopenedMedia : requestReviewerVerdict;
+            const judge = violationUnlikely && target.kind !== "commentEdit" ? requestVerdictWithoutUnopenedMedia : requestReviewerVerdict;
             return judge({
                 options,
                 systemPrompt,
