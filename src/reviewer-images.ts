@@ -2,8 +2,8 @@ import { deflateSync } from "node:zlib";
 import { setImmediate as yieldToEventLoop } from "node:timers/promises";
 import type { MediaAsset } from "./media.js";
 
-// The primary reviewer reads still images only. GIFs are sampled into PNG frames here; anything else it cannot see
-// must be reported as unchecked, never judged from the post's text alone.
+// Most reviewers read still images only. GIFs are sampled into PNG frames here; anything else a reviewer cannot see must
+// be reported as unchecked, so the caller can ask one that can.
 export const MAX_GIF_FRAMES = 8;
 const MAX_CANVAS_PIXELS = 8_000_000;
 // Shared by every GIF in a publication, so a small file cannot expand into minutes of decoding or gigabytes of frames.
@@ -15,7 +15,11 @@ export type ReviewerImage = { mimeType: string; data: string };
 
 // Messages are fixed strings, so moderators may see them.
 export class UncheckableMediaError extends Error {
-    constructor(readonly detail: string) {
+    constructor(
+        readonly detail: string,
+        /** Set only when the file's type is the problem. Broken or oversized files stay held, or they would dodge the check. */
+        readonly asset?: MediaAsset
+    ) {
         super(`The reviewer could not check the supplied media (${detail})`);
         this.name = "UncheckableMediaError";
     }
@@ -297,15 +301,26 @@ const isAnimated = (bytes: Buffer, mimeType: string) => {
     return false;
 };
 
-export const getReviewerImages = async (media: MediaAsset[]): Promise<ReviewerImage[]> => {
+// Gemini takes video, audio and PDF files where other providers only take images.
+export const opensEveryMediaType = (apiUrl: string) => new URL(apiUrl).hostname === "generativelanguage.googleapis.com";
+
+const getAssetImages = async (asset: MediaAsset, budget: Budget, everyType: boolean): Promise<ReviewerImage[]> => {
+    const file = { mimeType: asset.mimeType, data: asset.data };
+    if (asset.type !== "image") {
+        if (!everyType) throw new UncheckableMediaError(`the reviewer cannot open ${asset.type} files`, asset);
+        return [file];
+    }
+    const bytes = Buffer.from(asset.data, "base64");
+    if (asset.mimeType === "image/gif") return sampleGif(bytes, budget);
+    if (isAnimated(bytes, asset.mimeType)) throw new UncheckableMediaError("the reviewer cannot open animated PNG or WebP files", asset);
+    return [file];
+};
+
+export const getReviewerImages = async (media: MediaAsset[], { everyType = false } = {}): Promise<ReviewerImage[]> => {
     const budget: Budget = { decodedPixels: 0, sampledPixels: 0 };
     const images: ReviewerImage[] = [];
     for (const asset of media) {
-        if (asset.type !== "image") throw new UncheckableMediaError(`the reviewer cannot open ${asset.type} files`);
-        const bytes = Buffer.from(asset.data, "base64");
-        if (asset.mimeType === "image/gif") images.push(...(await sampleGif(bytes, budget)));
-        else if (isAnimated(bytes, asset.mimeType)) throw new UncheckableMediaError("the reviewer cannot open animated PNG or WebP files");
-        else images.push({ mimeType: asset.mimeType, data: asset.data });
+        images.push(...(await getAssetImages(asset, budget, everyType)));
     }
     return images;
 };
