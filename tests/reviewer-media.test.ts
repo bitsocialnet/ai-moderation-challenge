@@ -297,6 +297,24 @@ describe("reviewer-confirmed media holds", () => {
         });
     });
 
+    it("shares a verdict made without the video between branches, then checks the video again", async () => {
+        vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout"] });
+        try {
+            loadMedia.mockResolvedValue(video);
+            respond = { google: () => google(0.2, 0.2), reviewer: () => reviewer("allow"), gemini: () => json({}, 403) };
+            const options = { backupReviewers };
+            expect(await run("allow", { options })).toEqual({ success: true });
+            await run("review", { options });
+            expect(routes()).toEqual([GOOGLE_URL, GEMINI_URL, REVIEWER_URL]);
+            await vi.advanceTimersByTimeAsync(30_000);
+            respond.gemini = () => reviewer("review");
+            expect(await run("review", { options })).toMatchObject({ commentUpdate: { reason: expect.stringContaining("it breaks") } });
+            expect(routes().slice(3)).toEqual([GOOGLE_URL, GEMINI_URL]);
+        } finally {
+            vi.useRealTimers();
+        }
+    });
+
     it("still holds a post whose text breaks a rule when its video cannot be opened", async () => {
         loadMedia.mockResolvedValue(video);
         respond.google = () => google(0.2, 0.2);

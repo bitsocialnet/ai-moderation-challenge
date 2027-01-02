@@ -2565,7 +2565,8 @@ const requestReviewerVerdict = async ({
     throw new ReviewersFailedError(failures);
 };
 
-// A file no reviewer can open is not the poster's fault, so the rest of the publication is judged without it.
+// A file no reviewer could open, because of its type or because the one that opens it failed, is not the poster's fault, so
+// the rest of the publication is judged without it.
 const requestVerdictWithoutUnopenedMedia = async (
     request: Parameters<typeof requestReviewerVerdict>[0] & { media: MediaAsset[] }
 ): Promise<ProviderVerdict> => {
@@ -2960,6 +2961,7 @@ const evaluateContent = async ({
                   () => ({ decision: undefined })
               )
             : undefined;
+    let judgedWithoutFile = false;
     const promise = requestCascadedVerdict({
         options,
         systemPrompt,
@@ -2974,7 +2976,8 @@ const evaluateContent = async ({
             let providerModel = providerResult.model;
             let providerStage = providerResult.stage;
             const unopened = providerResult.unopenedMedia ?? [];
-            if (unopened.length) target.uninspectedMedia = [...(target.uninspectedMedia ?? []), ...unopened.map(({ detail }) => detail)];
+            judgedWithoutFile = unopened.length > 0;
+            if (judgedWithoutFile) target.uninspectedMedia = [...(target.uninspectedMedia ?? []), ...unopened.map(({ detail }) => detail)];
             if (isUnsupportedDuplicateReview(providerResult.verdict, target, communityContext)) {
                 const ruleOnlyCommunityContext = withoutDuplicateCheck(communityContext);
                 const retryResult = await requestReviewerVerdict({
@@ -2999,7 +3002,7 @@ const evaluateContent = async ({
             const reviewerApiHost = attempts.filter(({ stage }) => stage === "reviewer").at(-1)?.apiHost;
             // The disk verdict schema cannot preserve input-block evidence; do not turn a hold into a cached classification.
             // A verdict without an unopened file must not stand in for one that covers it.
-            if (!attempts.at(-1)?.providerInputSafetyBlock && !unopened.length) {
+            if (!attempts.at(-1)?.providerInputSafetyBlock && !judgedWithoutFile) {
                 await setCachedVerdictInJson({
                     cachePath: options.cachePath,
                     cacheKey,
@@ -3078,14 +3081,18 @@ const evaluateContent = async ({
             .catch(() => log.error("Jev shadow audit failed"));
     }
 
-    promise.catch(() => {
+    // Kept just long enough for both branches of one publication to share the result.
+    const expireSoon = () => {
         const timeout = setTimeout(() => {
             if (evaluateCache.get(cacheKey) === promise) {
                 evaluateCache.delete(cacheKey);
             }
         }, FAILED_CACHE_TTL_MS);
         timeout.unref?.();
-    });
+    };
+    promise.then(() => {
+        if (judgedWithoutFile) expireSoon();
+    }, expireSoon);
 
     addCachedPromise(cacheKey, promise);
     return promise;
