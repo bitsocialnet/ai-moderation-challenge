@@ -15,7 +15,7 @@ export const getGoogleInputSafetyCode = (data: unknown): GoogleInputSafetyCode |
 };
 
 const Probability = z.number().finite().min(0).max(1);
-const LIKELY_VIOLATION_PROBABILITY = 0.5;
+export const LIKELY_VIOLATION_PROBABILITY = 0.5;
 const Choice = z
     .object({
         type: z.literal("choice"),

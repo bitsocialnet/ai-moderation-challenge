@@ -13,6 +13,7 @@ import type {
 } from "@pkcprotocol/pkc-js/dist/node/community/types.js";
 import { createJevRequestBody, parseJevResponse } from "./jev.js";
 import {
+    LIKELY_VIOLATION_PROBABILITY,
     createGoogleDecisionsRequestBody,
     evaluateGoogleDecisionsResponse,
     getGoogleInputSafetyCode,
@@ -20,7 +21,7 @@ import {
     type GoogleInputSafetyCode
 } from "./google-decisions.js";
 import { loadMedia, DEFAULT_MEDIA_MAX_BYTES, type MediaAsset } from "./media.js";
-import { getReviewerImages, UncheckableMediaError, type ReviewerImage } from "./reviewer-images.js";
+import { getReviewerImages, opensEveryMediaType, UncheckableMediaError, type ReviewerImage } from "./reviewer-images.js";
 import { isStillImage } from "./still-image.js";
 import { getMediaUrls, UninspectableMediaError } from "./media-targets.js";
 import { getProviderUsage, type ProviderUsage } from "./provider-usage.js";
@@ -1911,7 +1912,7 @@ const createModelRequestBody = async ({
     if (provider.apiFormat === "google-decisions") {
         return createGoogleDecisionsRequestBody({ model, systemPrompt, payload, media });
     }
-    const images = media?.length ? await getReviewerImages(media) : undefined;
+    const images = media?.length ? await getReviewerImages(media, { everyType: opensEveryMediaType(provider.apiUrl) }) : undefined;
     const props = {
         model,
         reasoningEffort: provider.reasoningEffort,
@@ -1922,7 +1923,11 @@ const createModelRequestBody = async ({
                   mediaReview: {
                       firstCheck: firstCheck ?? "no result",
                       attachedImages: images.length,
-                      note: "Consecutive images can be frames sampled in order from one animated GIF."
+                      note:
+                          "Consecutive images can be frames sampled in order from one animated GIF." +
+                          (media?.some(({ type }) => type !== "image")
+                              ? " Attached video, audio and document files are complete: check all of each one, including its sound."
+                              : "")
                   }
               }
             : payload,
@@ -2417,6 +2422,8 @@ type ProviderVerdict = {
     verdict: ModelVerdict;
     model: string;
     stage: ProviderStage;
+    /** Files no reviewer could open, which this verdict therefore does not cover. */
+    unopenedMedia?: { asset: MediaAsset; detail: string }[];
 };
 
 const googleInputSafetyHold = (provider: ProviderConfig, model = provider.model): ProviderVerdict => ({
@@ -2545,13 +2552,34 @@ const requestReviewerVerdict = async ({
         try {
             return await requestProviderVerdictWithFallback({ ...request, provider }, { hasBackup });
         } catch (error) {
-            // The media itself cannot be read, which no other reviewer changes.
-            if (providers.length === 1 || error instanceof UncheckableMediaError) throw error;
+            if (providers.length === 1) throw error;
             failures.push({ model: provider.model, error });
             if (hasBackup) request.log.trace("AI moderation reviewer %s failed; asking the next reviewer", provider.model);
         }
     }
+    // When the reviewers that can open a file failed rather than refused it, the unopened file is what stopped the rest.
+    const unopened = failures.find(({ error }) => error instanceof UncheckableMediaError);
+    if (unopened && !failures.some(({ error }) => isReviewerRefusal(error))) throw unopened.error;
     throw new ReviewersFailedError(failures);
+};
+
+// A file no reviewer can open is not the poster's fault, so the rest of the publication is judged without it.
+const requestVerdictWithoutUnopenedMedia = async (
+    request: Parameters<typeof requestReviewerVerdict>[0] & { media: MediaAsset[] }
+): Promise<ProviderVerdict> => {
+    let media = request.media;
+    const unopenedMedia: NonNullable<ProviderVerdict["unopenedMedia"]> = [];
+    for (;;) {
+        try {
+            const result = await requestReviewerVerdict({ ...request, media });
+            return unopenedMedia.length ? { ...result, unopenedMedia } : result;
+        } catch (error) {
+            if (!(error instanceof UncheckableMediaError) || !error.asset) throw error;
+            const { asset, detail } = error;
+            unopenedMedia.push({ asset, detail: `${asset.mimeType}: ${detail}` });
+            media = media.filter((item) => item !== asset);
+        }
+    }
 };
 
 const requestCascadedVerdict = async ({
@@ -2577,6 +2605,7 @@ const requestCascadedVerdict = async ({
         if (triage?.apiFormat === "google-decisions" && reviewer.apiFormat !== "google-decisions") {
             // Google can post a publication but never hold it: only the reviewer, which sees the same media, can.
             let firstCheck = "the automated check was unavailable";
+            let foundNoViolation = false;
             try {
                 const result = await requestProviderVerdictWithFallback({
                     provider: triage,
@@ -2588,6 +2617,10 @@ const requestCascadedVerdict = async ({
                     log
                 });
                 if (result.verdict.verdict === "allow") return result;
+                const evidence = attempts.at(-1)?.googleDecision;
+                foundNoViolation =
+                    evidence !== undefined &&
+                    [evidence.reviewProbability, ...evidence.ruleViolationProbabilities].every((p) => p <= LIKELY_VIOLATION_PROBABILITY);
                 const rules = result.verdict.matchedRuleIndexes?.map((index) => `#${index + 1}`).join(", ");
                 firstCheck = attempts.at(-1)?.providerInputSafetyBlock
                     ? "the automated check refused to process the publication and gave no reason"
@@ -2595,7 +2628,9 @@ const requestCascadedVerdict = async ({
             } catch {
                 log.trace("AI moderation media triage failed; escalating to reviewer");
             }
-            return requestReviewerVerdict({
+            // Edits can't wait for a moderator, so they stay rejected when anything in them is unchecked.
+            const judge = foundNoViolation && target.kind !== "commentEdit" ? requestVerdictWithoutUnopenedMedia : requestReviewerVerdict;
+            return judge({
                 options,
                 systemPrompt,
                 communityContext,
@@ -2936,6 +2971,8 @@ const evaluateContent = async ({
             let finalRawVerdict = providerResult.verdict;
             let providerModel = providerResult.model;
             let providerStage = providerResult.stage;
+            const unopened = providerResult.unopenedMedia ?? [];
+            if (unopened.length) target.uninspectedMedia = [...(target.uninspectedMedia ?? []), ...unopened.map(({ detail }) => detail)];
             if (isUnsupportedDuplicateReview(providerResult.verdict, target, communityContext)) {
                 const ruleOnlyCommunityContext = withoutDuplicateCheck(communityContext);
                 const retryResult = await requestReviewerVerdict({
@@ -2944,7 +2981,7 @@ const evaluateContent = async ({
                     communityContext: ruleOnlyCommunityContext,
                     target: modelTarget,
                     attempts,
-                    media,
+                    media: media.filter((asset) => !unopened.some((file) => file.asset === asset)),
                     log
                 });
                 finalRawVerdict = retryResult.verdict;
@@ -2959,7 +2996,8 @@ const evaluateContent = async ({
             const verdict = sanitizeVerdict(finalRawVerdict, target);
             const reviewerApiHost = attempts.filter(({ stage }) => stage === "reviewer").at(-1)?.apiHost;
             // The disk verdict schema cannot preserve input-block evidence; do not turn a hold into a cached classification.
-            if (!attempts.at(-1)?.providerInputSafetyBlock) {
+            // A verdict without an unopened file must not stand in for one that covers it.
+            if (!attempts.at(-1)?.providerInputSafetyBlock && !unopened.length) {
                 await setCachedVerdictInJson({
                     cachePath: options.cachePath,
                     cacheKey,

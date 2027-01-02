@@ -12,12 +12,19 @@ vi.mock("../src/media.js", () => ({ loadMedia, DEFAULT_MEDIA_MAX_BYTES: 15 * 102
 
 const GOOGLE_URL = "https://generativelanguage.googleapis.com/v1beta/decisions";
 const REVIEWER_URL = "https://api.x.ai/v1/chat/completions";
+const SOL_URL = "https://api.openai.com/v1/responses";
+const GEMINI_URL = "https://generativelanguage.googleapis.com/v1beta/openai/chat/completions";
+const backupReviewers = JSON.stringify([
+    { apiUrl: SOL_URL, apiFormat: "responses", apiKey: "sol-key", model: "gpt-6.2-sol" },
+    { apiUrl: GEMINI_URL, apiFormat: "chat-completions", apiKey: "gemini-key", model: "gemini-4-carbon" }
+]);
 const link = "https://cdn.example.com/upload.png";
 const PNG = "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+kXxkAAAAASUVORK5CYII=";
 
 const asset = (mimeType: string, data: Buffer, type = "image") =>
     ({ type, mimeType, data: data.toString("base64"), sha256: "0".repeat(64), byteLength: data.length }) as never;
 const png = asset("image/png", Buffer.from(PNG, "base64"));
+const video = asset("video/mp4", Buffer.from("video"), "video");
 
 // A 2x2 GIF whose frames each paint one pixel, with codes kept at three bits by a clear code before every pixel.
 const frame = (color: number, { x = 0, disposal = 0 } = {}) => {
@@ -103,7 +110,13 @@ describe("reviewer images", () => {
         ["GIF frame offset past its canvas", asset("image/gif", gif(frame(1, { x: 2 }))), "extends past its canvas"],
         ["GIF with an excessive decoding cost", largeFrames(40, 2800), "too large to decode"]
     ])("reports %s as unchecked", async (_name, media, message) => {
-        await expect(getReviewerImages([media])).rejects.toThrow(message);
+        await expect(getReviewerImages([png, media])).rejects.toMatchObject({ message: expect.stringContaining(message), asset: media });
+    });
+
+    it.each(["video/webm", "audio/mp3", "application/pdf"])("passes %s on to a reviewer that opens every type", async (mimeType) => {
+        const file = asset(mimeType, Buffer.from("file"), mimeType === "application/pdf" ? "document" : mimeType.split("/")[0]);
+        expect(await getReviewerImages([file], { everyType: true })).toEqual([{ mimeType, data: "ZmlsZQ==" }]);
+        await expect(getReviewerImages([withPngChunk("acTL")], { everyType: true })).rejects.toThrow("animated PNG or WebP");
     });
 });
 
@@ -131,12 +144,14 @@ const blocked = () => json({ error: { code: "prohibited_content" } }, 400);
 describe("reviewer-confirmed media holds", () => {
     let root: string;
     let fetchMock: ReturnType<typeof vi.fn>;
-    let respond: { google: () => Response; reviewer: () => Response };
+    let respond: { google: () => Response; reviewer: () => Response; gemini: () => Response };
     beforeEach(async () => {
         vi.resetModules();
         loadMedia.mockReset().mockResolvedValue(png);
-        respond = { google: () => google(0.99), reviewer: () => reviewer("review") };
-        fetchMock = vi.fn(async (url: string) => (url === GOOGLE_URL ? respond.google() : respond.reviewer()));
+        respond = { google: () => google(0.99), reviewer: () => reviewer("review"), gemini: () => reviewer("allow") };
+        fetchMock = vi.fn(async (url: string) =>
+            url === GOOGLE_URL ? respond.google() : url === GEMINI_URL ? respond.gemini() : respond.reviewer()
+        );
         vi.stubGlobal("fetch", fetchMock);
         root = await mkdtemp(join(tmpdir(), "reviewer-media-"));
     });
@@ -145,7 +160,14 @@ describe("reviewer-confirmed media holds", () => {
         await rm(root, { recursive: true, force: true });
     });
 
-    const run = async (branch: "allow" | "review", { edit = false, options = {} } = {}) =>
+    const run = async (
+        branch: "allow" | "review",
+        {
+            edit = false,
+            options = {},
+            content = "Synthetic reply"
+        }: { edit?: boolean; options?: Record<string, string>; content?: string } = {}
+    ) =>
         withChallengeFixture((await import("../src/index.js")).default)({}).getChallenge({
             challengeSettings: {
                 pendingApproval: branch === "review",
@@ -169,7 +191,7 @@ describe("reviewer-confirmed media holds", () => {
             challengeIndex: 0,
             challengeRequestMessage: edit
                 ? { commentEdit: { commentCid: "edited", content: `See ${link}` } }
-                : { comment: { parentCid: "thread", content: "Synthetic reply", link } },
+                : { comment: { parentCid: "thread", content, link } },
             community: { address: "board.example", rules: ["No sexually explicit media."] }
         } as unknown as GetChallengeArgs);
     const routes = () => fetchMock.mock.calls.map(([url]) => url);
@@ -187,7 +209,7 @@ describe("reviewer-confirmed media holds", () => {
         ["a safety refusal", blocked],
         ["an outage", () => json({}, 503)]
     ])("posts when the reviewer allows after Google reports %s", async (_name, response) => {
-        respond = { google: response, reviewer: () => reviewer("allow") };
+        respond = { ...respond, google: response, reviewer: () => reviewer("allow") };
         expect(await run("allow")).toEqual({ success: true });
         expect(routes()).toEqual([GOOGLE_URL, REVIEWER_URL]);
         expect(await audit()).toMatchObject({ action: "approved", provider: { stage: "reviewer", model: "grok-4.7" } });
@@ -242,11 +264,82 @@ describe("reviewer-confirmed media holds", () => {
     });
 
     it("holds flagged video as unchecked instead of asking the reviewer to judge its text", async () => {
-        loadMedia.mockResolvedValue(asset("video/mp4", Buffer.from("video"), "video"));
+        loadMedia.mockResolvedValue(video);
         expect(await run("review")).toMatchObject({
             success: true,
             commentUpdate: { reason: expect.stringContaining("could not be checked (the reviewer cannot open video files)") }
         });
+        expect(routes()).toEqual([GOOGLE_URL]);
+    });
+
+    it.each(["allow", "review"] as const)("lets the backup that opens video decide (%s)", async (verdict) => {
+        loadMedia.mockResolvedValue(video);
+        respond.gemini = () => reviewer(verdict);
+        const result = await run(verdict, { options: { backupReviewers } });
+        if (verdict === "allow") expect(result).toEqual({ success: true });
+        else expect(result).toMatchObject({ success: true, commentUpdate: { reason: expect.stringContaining("it breaks") } });
+        expect(routes()).toEqual([GOOGLE_URL, GEMINI_URL]);
+        expect(JSON.parse(fetchMock.mock.calls[1]![1].body).messages[1].content[1].image_url.url).toBe("data:video/mp4;base64,dmlkZW8=");
+        const entry = await audit();
+        expect(entry.provider).toMatchObject({ model: "gemini-4-carbon" });
+        expect(entry).not.toHaveProperty("uninspectedMedia");
+    });
+
+    it("judges the post without a video nobody could open when Google found no violation", async () => {
+        loadMedia.mockResolvedValue(video);
+        respond = { google: () => google(0.2, 0.2), reviewer: () => reviewer("allow"), gemini: () => json({}, 403) };
+        expect(await run("allow", { options: { backupReviewers } })).toEqual({ success: true });
+        expect(routes()).toEqual([GOOGLE_URL, GEMINI_URL, REVIEWER_URL]);
+        expect(JSON.parse(fetchMock.mock.calls[2]![1].body).messages[1].content).toEqual(expect.any(String));
+        expect(await audit()).toMatchObject({
+            action: "approved",
+            uninspectedMedia: ["video/mp4: the reviewer cannot open video files"]
+        });
+    });
+
+    it("still holds a post whose text breaks a rule when its video cannot be opened", async () => {
+        loadMedia.mockResolvedValue(video);
+        respond.google = () => google(0.2, 0.2);
+        expect(await run("review")).toMatchObject({ success: true, commentUpdate: { reason: expect.stringContaining("it breaks") } });
+    });
+
+    it("keeps showing the reviewer the files it can open", async () => {
+        loadMedia.mockImplementation(async (url: string) => (url === link ? png : video));
+        respond = { ...respond, google: () => google(0.2, 0.2), reviewer: () => reviewer("allow") };
+        expect(await run("allow", { content: "https://cdn.example.com/clip.mp4" })).toEqual({ success: true });
+        const content = JSON.parse(fetchMock.mock.calls[1]![1].body).messages[1].content;
+        expect(content.slice(1).map((part: { image_url: { url: string } }) => part.image_url.url)).toEqual([
+            `data:image/png;base64,${PNG}`
+        ]);
+    });
+
+    it.each([
+        ["Google also found a likely violation", () => google(0.9, 0.2)],
+        ["Google refused the video", blocked],
+        ["Google was unavailable", () => json({}, 503)]
+    ])("holds a video nobody could open when %s", async (_name, response) => {
+        loadMedia.mockResolvedValue(video);
+        respond = { google: response, reviewer: () => reviewer("allow"), gemini: () => json({}, 403) };
+        expect(await run("review", { options: { backupReviewers } })).toMatchObject({
+            commentUpdate: { reason: expect.stringContaining("cannot open video files") }
+        });
+        expect(routes()).toEqual([GOOGLE_URL, GEMINI_URL]);
+    });
+
+    it("says a video was refused when the backup that opens it refuses", async () => {
+        loadMedia.mockResolvedValue(video);
+        respond.google = () => google(0.2, 0.2);
+        respond.gemini = () => json({ choices: [{ finish_reason: "content_filter: PROHIBITED_CONTENT", index: 0 }] });
+        expect(await run("review", { options: { backupReviewers } })).toMatchObject({
+            commentUpdate: { reason: expect.stringContaining("refused to assess") }
+        });
+        expect(routes()).toEqual([GOOGLE_URL, GEMINI_URL]);
+    });
+
+    it("rejects an edit whose video cannot be opened", async () => {
+        loadMedia.mockResolvedValue(video);
+        respond = { ...respond, google: () => google(0.2, 0.2), reviewer: () => reviewer("allow") };
+        expect((await run("review", { edit: true })).success).toBe(false);
         expect(routes()).toEqual([GOOGLE_URL]);
     });
 
