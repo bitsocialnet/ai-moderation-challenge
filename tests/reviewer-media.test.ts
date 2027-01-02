@@ -303,6 +303,20 @@ describe("reviewer-confirmed media holds", () => {
         expect(await run("review")).toMatchObject({ success: true, commentUpdate: { reason: expect.stringContaining("it breaks") } });
     });
 
+    it("still has a video reviewed when another file in the post cannot be opened by anyone", async () => {
+        loadMedia.mockImplementation(async (url: string) => (url === link ? video : withPngChunk("acTL")));
+        respond = { ...respond, google: () => google(0.2, 0.2), gemini: () => reviewer("review") };
+        expect(await run("review", { content: "https://cdn.example.com/animated.png", options: { backupReviewers } })).toMatchObject({
+            commentUpdate: { reason: expect.stringContaining("it breaks") }
+        });
+        expect(routes()).toEqual([GOOGLE_URL, GEMINI_URL]);
+        const content = JSON.parse(fetchMock.mock.calls[1]![1].body).messages[1].content;
+        expect(content.slice(1).map((part: { image_url: { url: string } }) => part.image_url.url)).toEqual([
+            "data:video/mp4;base64,dmlkZW8="
+        ]);
+        expect(await audit()).toMatchObject({ uninspectedMedia: ["image/png: the reviewer cannot open animated PNG or WebP files"] });
+    });
+
     it("keeps showing the reviewer the files it can open", async () => {
         loadMedia.mockImplementation(async (url: string) => (url === link ? png : video));
         respond = { ...respond, google: () => google(0.2, 0.2), reviewer: () => reviewer("allow") };

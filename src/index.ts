@@ -2547,6 +2547,7 @@ const requestReviewerVerdict = async ({
 }: Omit<ProviderVerdictRequest, "provider"> & { options: ParsedOptions }): Promise<ProviderVerdict> => {
     const providers = getReviewerProviders(options);
     const failures: { model: string; error: unknown }[] = [];
+    let unopened: UncheckableMediaError | undefined;
     for (const [index, provider] of providers.entries()) {
         const hasBackup = index < providers.length - 1;
         try {
@@ -2554,12 +2555,13 @@ const requestReviewerVerdict = async ({
         } catch (error) {
             if (providers.length === 1) throw error;
             failures.push({ model: provider.model, error });
+            // Reviewers can stop at different files. Only what the one that opens the most types rejects is unopenable for all.
+            if (error instanceof UncheckableMediaError && (!unopened || opensEveryMediaType(provider.apiUrl))) unopened = error;
             if (hasBackup) request.log.trace("AI moderation reviewer %s failed; asking the next reviewer", provider.model);
         }
     }
     // When the reviewers that can open a file failed rather than refused it, the unopened file is what stopped the rest.
-    const unopened = failures.find(({ error }) => error instanceof UncheckableMediaError);
-    if (unopened && !failures.some(({ error }) => isReviewerRefusal(error))) throw unopened.error;
+    if (unopened && !failures.some(({ error }) => isReviewerRefusal(error))) throw unopened;
     throw new ReviewersFailedError(failures);
 };
 
